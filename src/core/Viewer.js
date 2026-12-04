@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { Octree } from 'three/addons/math/Octree.js';
 import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js';
+import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js';
 import { MaterialsManager } from '../models/Materials.js';
 import { FoundationBuilder } from '../models/FoundationBuilder.js';
 import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js';
@@ -140,8 +141,13 @@ export class Viewer {
     this.selectedRoomId = 'g-salon';
 
     this.isTwinMode = false;
-    this.eraMode = '1966';
+    this.eraMode = '1966'; // '1955' | '1966' | 'renovation'
+    this.showRenovationDiff = false;
+    this.showRenovationPins = true;
+    this.basementDropM = RENOVATION_DEFAULTS.basementDropM;
     this.explodeFactor = 0.0;
+    this._pinElements = new Map();
+    this._pinVec = new THREE.Vector3();
 
     // Stan Miarki 3D
     this.measureMode = false;
@@ -230,16 +236,21 @@ export class Viewer {
    * Buduje otoczenie działki (10.52 x 30.13 m), ulicę frontową, słup ŻN i linie wymiarowe 3D
    */
   buildSurroundingsAndDimensions() {
-    const surroundingsBuilder = new SurroundingsBuilder(this.materials);
+    this.surroundingsBuilder = new SurroundingsBuilder(this.materials);
     const {
       surroundingsGroup,
+      segBSurroundings,
       segASurroundings,
       utilityPoleGroup,
       dimensionsGroup,
       labelAnchors,
-    } = surroundingsBuilder.build();
+    } = this.surroundingsBuilder.build({
+      isRenovation: this.eraMode === 'renovation',
+      showDiff: this.showRenovationDiff,
+    });
 
     this.surroundingsGroup = surroundingsGroup;
+    this.segBSurroundings = segBSurroundings;
     this.segASurroundings = segASurroundings;
     this.segASurroundings.visible = this.isTwinMode;
     this.utilityPoleGroup = utilityPoleGroup;
@@ -250,24 +261,24 @@ export class Viewer {
   }
 
   /**
-   * Buduje lub przebudowuje bryłę Segmentu B (Segment B) oraz lustrzanego Segmentu A (Segment A)
-   * w wybranym wariancie historycznym (includeVeranda1966 = true dla 1966/2026 lub false dla 1955).
+   * Zwalnia geometrię GPU usuwanej grupy (zapobiega wyciekom pamięci przy częstym przełączaniu wariantów).
    */
-  buildHouseSegments(includeVeranda1966 = true) {
-    if (this.segmentBRoot) {
-      this.scene.remove(this.segmentBRoot);
-    }
-    if (this.segmentARoot) {
-      this.scene.remove(this.segmentARoot);
-    }
+  _disposeObjectTree(root) {
+    if (!root) return;
+    root.traverse((child) => {
+      if (child.geometry && typeof child.geometry.dispose === 'function') {
+        child.geometry.dispose();
+      }
+    });
+  }
 
-    this.segmentBRoot = new THREE.Group();
-    this.segmentBRoot.name = 'SegmentB_SegmentB';
-    this.scene.add(this.segmentBRoot);
+  /**
+   * Pomocniczo buduje kompletną bryłę pojedynczego segmentu dla zadanych opcji.
+   */
+  _buildSingleSegmentRoot(opts, rootName) {
+    const root = new THREE.Group();
+    root.name = rootName;
 
-    const opts = { includeVeranda1966 };
-
-    // 1. Fundamenty, piwnice, garaże i kotłownia (-0.92 m)
     const foundationBuilder = new FoundationBuilder(this.materials);
     const {
       basementGroup,
@@ -275,14 +286,12 @@ export class Viewer {
     } = foundationBuilder.build(opts);
     basementGroup.userData.explodeLevel = -0.35;
     basementInteriorsGroup.userData.explodeLevel = -0.35;
-    this.segmentBRoot.add(basementGroup, basementInteriorsGroup);
+    root.add(basementGroup, basementInteriorsGroup);
 
-    // 2. Stropy Kleina (I NP 24 / 22 / 18 + wymian I NP 14 + płyty ceramiczne)
     const kleinBuilder = new FloorKleinBuilder(this.materials);
     const { kleinGroup } = kleinBuilder.build(opts);
-    this.segmentBRoot.add(kleinGroup);
+    root.add(kleinGroup);
 
-    // 3. Kondygnacje naziemne (Parter, I Piętro, Poddasze, Schody zabiegowe, Stolarka, Wnętrza, Winorośl)
     const buildingBuilder = new BuildingBuilder(this.materials);
     const {
       groundFloorGroup,
@@ -293,8 +302,7 @@ export class Viewer {
       interactiveRooms,
     } = buildingBuilder.build(opts);
 
-    this.interactiveRooms = interactiveRooms;
-    this.segmentBRoot.add(
+    root.add(
       groundFloorGroup,
       firstFloorGroup,
       atticWallsGroup,
@@ -302,21 +310,73 @@ export class Viewer {
       vinesGroup
     );
 
-    // 4. Więźba dachowa stolcowo-kleszczowa, Komin 7-przewodowy i Pokrycie dachu z lukarnami
     const roofBuilder = new RoofTrussBuilder(this.materials);
-    const { roofTrussGroup, roofCoverGroup } = roofBuilder.build();
-    this.segmentBRoot.add(roofTrussGroup, roofCoverGroup);
+    const { roofTrussGroup, roofCoverGroup } = roofBuilder.build(opts);
+    root.add(roofTrussGroup, roofCoverGroup);
 
-    // Zapisz bazowe rzędne Y na potrzeby Exploded View
-    this.segmentBRoot.traverse((child) => {
+    root.traverse((child) => {
       if (child.userData && typeof child.userData.explodeLevel === 'number') {
         child.userData.baseY = child.position.y;
       }
     });
 
-    // 5. Lustrzany Segment A (południowy bliźniak) – odbicie w osi dylatacji Z = 0.00 m
-    this.segmentARoot = this.segmentBRoot.clone(true);
-    this.segmentARoot.name = 'SegmentA_TwinMirror';
+    return {
+      root,
+      groups: {
+        basementGroup,
+        basementInteriorsGroup,
+        kleinGroup,
+        groundFloorGroup,
+        firstFloorGroup,
+        atticWallsGroup,
+        interiorsGroup,
+        vinesGroup,
+        roofTrussGroup,
+        roofCoverGroup,
+      },
+      interactiveRooms,
+    };
+  }
+
+  /**
+   * Buduje lub przebudowuje bryłę Segmentu B oraz lustrzanego Segmentu A
+   * w wybranym wariancie: '1955' | '1966' | 'renovation'.
+   */
+  buildHouseSegments(includeVeranda1966 = true) {
+    if (this.segmentBRoot) {
+      this.scene.remove(this.segmentBRoot);
+      this._disposeObjectTree(this.segmentBRoot);
+    }
+    if (this.segmentARoot) {
+      this.scene.remove(this.segmentARoot);
+      this._disposeObjectTree(this.segmentARoot);
+    }
+
+    const isRenovation = this.eraMode === 'renovation';
+    const optsB = {
+      includeVeranda1966: isRenovation ? true : includeVeranda1966,
+      isRenovation,
+      showDiff: isRenovation && this.showRenovationDiff,
+      basementDropM: this.basementDropM,
+    };
+
+    const segB = this._buildSingleSegmentRoot(optsB, 'SegmentB_SegmentB');
+    this.segmentBRoot = segB.root;
+    this.interactiveRooms = segB.interactiveRooms;
+    this.scene.add(this.segmentBRoot);
+
+    // Segment A (południowy bliźniak):
+    // W wariancie Przebudowa sąsiad (Segment A) pozostaje w realistycznym stanie istniejącym 1966!
+    if (isRenovation) {
+      const segA = this._buildSingleSegmentRoot(
+        { includeVeranda1966: true, isRenovation: false, showDiff: false },
+        'SegmentA_TwinMirror'
+      );
+      this.segmentARoot = segA.root;
+    } else {
+      this.segmentARoot = this.segmentBRoot.clone(true);
+      this.segmentARoot.name = 'SegmentA_TwinMirror';
+    }
     this.segmentARoot.scale.set(1, 1, -1);
     this.segmentARoot.visible = this.isTwinMode;
     this.scene.add(this.segmentARoot);
@@ -326,6 +386,33 @@ export class Viewer {
         child.userData.baseY = child.position.y;
       }
     });
+
+    // Odśwież otoczenie Segmentu B (ZMIANA 2 studzienka okienna + ZMIANA 4 szerszy/wypłaszczony zjazd)
+    if (this.surroundingsGroup && this.surroundingsBuilder) {
+      if (this.segBSurroundings) {
+        this.surroundingsGroup.remove(this.segBSurroundings);
+        this._disposeObjectTree(this.segBSurroundings);
+      }
+      this.segBSurroundings = this.surroundingsBuilder.buildPlotHalf(false, {
+        isRenovation,
+        showDiff: optsB.showDiff,
+      });
+      this.segBSurroundings.name = 'Surroundings_SegmentB';
+      this.surroundingsGroup.add(this.segBSurroundings);
+    }
+
+    const {
+      roofCoverGroup,
+      roofTrussGroup,
+      atticWallsGroup,
+      firstFloorGroup,
+      groundFloorGroup,
+      kleinGroup,
+      basementGroup,
+      interiorsGroup,
+      basementInteriorsGroup,
+      vinesGroup,
+    } = segB.groups;
 
     // Powiązanie warstw z przełącznikami w UI
     this.layerMap = {
@@ -352,8 +439,8 @@ export class Viewer {
     if (this.surroundingsGroup) {
       const patchB = this.surroundingsGroup.getObjectByName('Grass_Infill_1955_B');
       const patchA = this.surroundingsGroup.getObjectByName('Grass_Infill_1955_A');
-      if (patchB) patchB.visible = !includeVeranda1966;
-      if (patchA) patchA.visible = !includeVeranda1966;
+      if (patchB) patchB.visible = !optsB.includeVeranda1966;
+      if (patchA) patchA.visible = !optsB.includeVeranda1966;
     }
 
     // Przywróć aktualny stan widoczności warstw i Exploded View bez wielokrotnej odbudowy Octree
@@ -364,10 +451,7 @@ export class Viewer {
     this.setExplodedFactor(this.explodeFactor);
     this._suppressColliderRebuild = false;
 
-    if (this.selectedRoomId) {
-      this.selectRoomById(this.selectedRoomId, false);
-    }
-
+    this._syncRenovationPinElements();
     this.updateWalkColliders();
   }
 
@@ -419,6 +503,8 @@ export class Viewer {
     const mats = this.materials.materials || {};
     const woodMats = new Set([
       mats.oakParquet,
+      mats.modernOakFloor,
+      mats.woodenDeck,
       mats.oakStairs,
       mats.atticPineFloor,
       mats.wainscotingWood,
@@ -474,6 +560,7 @@ export class Viewer {
         if (!child.isMesh || !child.geometry) return;
         if (!isHierarchyVisible(child)) return;
         if (child.userData && child.userData.roomSpec) return;
+        if (hasFlagInAncestors(child, 'isDiffGhost')) return;
         if (isInsideLayer(child, 'Layer_Vines') || isInsideLayer(child, 'Layer_Dimensions')) return;
         if (hasFlagInAncestors(child, 'isInteractiveDoor')) return;
         if (child.geometry.type === 'TorusGeometry') return;
@@ -518,10 +605,11 @@ export class Viewer {
       });
     }
 
-    // Zewnętrzna siatka bezpieczeństwa podłoża Y = -0.002 m z wycięciem na piwnice i pochylnie garażowe
-    const xRear = this.eraMode === '1966' ? -8.20 : -5.50;
-    const xs = [-45, xRear, 5.50, 10.50, 45];
-    const zs = [-45, -6.08, -5.60, -2.70, 0.00, 2.70, 5.60, 6.08, 45];
+    // Zewnętrzna siatka bezpieczeństwa podłoża Y = -0.002 m z wycięciem na piwnice, studzienkę Z2 i pochylnie garażowe
+    const xRear = this.eraMode !== '1955' ? -8.20 : -5.50;
+    const isReno = this.eraMode === 'renovation';
+    const xs = [-45, xRear, -7.65, -6.05, 5.50, 10.50, 45];
+    const zs = [-45, -7.15, -6.08, -5.80, -2.50, 0.00, 2.70, 5.60, 6.08, 45];
     const groundY = -0.002;
     const hasBasement = Boolean(this.layerStates.basement);
 
@@ -536,8 +624,9 @@ export class Viewer {
 
         if (hasBasement) {
           const inBHouse = cx > xRear && cx < 5.50 && cz > -6.08 && cz < 0.00;
-          const inBRamp = cx > 5.50 && cx < 10.50 && cz > -5.60 && cz < -2.70;
-          if (inBHouse || inBRamp) continue;
+          const inBRamp = cx > 5.50 && cx < 10.50 && cz > (isReno ? -5.80 : -5.60) && cz < (isReno ? -2.50 : -2.70);
+          const inBWell = isReno && cx > -7.65 && cx < -6.05 && cz > -7.15 && cz < -6.08;
+          if (inBHouse || inBRamp || inBWell) continue;
 
           if (this.isTwinMode) {
             const inAHouse = cx > xRear && cx < 5.50 && cz > 0.00 && cz < 6.08;
@@ -579,12 +668,130 @@ export class Viewer {
   }
 
   /**
-   * Przełącznik wariantu historycznego: '1966' (z werandą i drugim garażem) vs '1955' (projekt pierwotny)
+   * Przełącznik wariantu: '1955' | '1966' (Stan obecny) | 'renovation' (Projekt przebudowy)
    */
   setEraMode(era) {
     if (this.eraMode === era) return;
     this.eraMode = era;
-    this.buildHouseSegments(era === '1966');
+    this.buildHouseSegments(era !== '1955');
+    if (this.callbacks.onEraChanged) {
+      this.callbacks.onEraChanged(era);
+    }
+  }
+
+  /**
+   * Włącza/wyłącza tryb Diff (wyburzenia na czerwono / nowe elementy na zielono).
+   * Jeśli użytkownik jest w stanie obecnym, automatycznie przełącza na tryb Przebudowa.
+   */
+  setRenovationDiff(enabled) {
+    const next = Boolean(enabled);
+    const eraNeedsSwitch = next && this.eraMode !== 'renovation';
+    if (this.showRenovationDiff === next && !eraNeedsSwitch) return;
+    this.showRenovationDiff = next;
+    if (eraNeedsSwitch) {
+      this.eraMode = 'renovation';
+    }
+    this.buildHouseSegments(this.eraMode !== '1955');
+    if (this.callbacks.onEraChanged) {
+      this.callbacks.onEraChanged(this.eraMode);
+    }
+  }
+
+  /**
+   * Ustawia wartość obniżenia posadzki piwnicy w ZMIANIE 1 (0.30–0.50 m, domyślnie 0.40 m).
+   */
+  setBasementDrop(dropM) {
+    const clamped = THREE.MathUtils.clamp(parseFloat(dropM) || 0.40, 0.30, 0.50);
+    if (Math.abs(this.basementDropM - clamped) < 0.005) return;
+    this.basementDropM = clamped;
+    if (this.eraMode === 'renovation') {
+      this.buildHouseSegments(true);
+    }
+  }
+
+  /**
+   * Włącza/wyłącza widoczność klikalnych pinów 3D (Z1–Z14) w trybie Przebudowa.
+   */
+  setRenovationPins(enabled) {
+    this.showRenovationPins = Boolean(enabled);
+    this._syncRenovationPinElements();
+  }
+
+  /**
+   * Synchronizuje elementy DOM pinów 3D (Z1–Z14) w warstwie #labels-container.
+   */
+  _syncRenovationPinElements() {
+    if (!this.labelsContainer) return;
+    const shouldShow = this.eraMode === 'renovation' && this.showRenovationPins;
+
+    if (!shouldShow) {
+      this._pinElements.forEach((el) => {
+        el.style.display = 'none';
+      });
+      return;
+    }
+
+    if (this._pinElements.size === 0) {
+      for (const ch of RENOVATION_CHANGES) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pin-3d';
+        btn.setAttribute('data-change-id', ch.id);
+        btn.setAttribute('title', `${ch.label}: ${ch.title}`);
+        btn.innerHTML = `<span class="pin-code">${ch.code}</span>`;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (this.callbacks.onPinClicked) {
+            this.callbacks.onPinClicked(ch);
+          } else {
+            this.cameraManager.flyTo(ch.camPos, ch.lookAt);
+          }
+        });
+        this.labelsContainer.appendChild(btn);
+        this._pinElements.set(ch.id, btn);
+      }
+    }
+  }
+
+  /**
+   * Aktualizuje pozycje ekranowe 2D pinów Z1–Z14 na podstawie kamery 3D i aktywnego cięcia Y.
+   */
+  _updateRenovationPinsProjection() {
+    if (!this.labelsContainer || this._pinElements.size === 0) return;
+    const active = this.eraMode === 'renovation' && this.showRenovationPins && !this.cameraManager.walkMode;
+    if (!active) {
+      this._pinElements.forEach((el) => {
+        if (el.style.display !== 'none') el.style.display = 'none';
+      });
+      return;
+    }
+
+    const w = this._lastW || window.innerWidth;
+    const h = this._lastH || window.innerHeight;
+    const clipY = this.sectionManager ? this.sectionManager.state.y : 12.5;
+    const v = this._pinVec;
+
+    for (const ch of RENOVATION_CHANGES) {
+      const el = this._pinElements.get(ch.id);
+      if (!el) continue;
+
+      // Ukryj piny powyżej aktywnego przekroju poziomego Y (z marginesem 0.55 m)
+      if (clipY < 11.4 && ch.pinPos.y > clipY + 0.55) {
+        el.style.display = 'none';
+        continue;
+      }
+
+      v.set(ch.pinPos.x, ch.pinPos.y, ch.pinPos.z).project(this.camera);
+      if (v.z > 1 || v.x < -1.05 || v.x > 1.05 || v.y < -1.05 || v.y > 1.05) {
+        el.style.display = 'none';
+        continue;
+      }
+
+      const sx = (v.x * 0.5 + 0.5) * w;
+      const sy = (-v.y * 0.5 + 0.5) * h;
+      el.style.display = 'inline-flex';
+      el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    }
   }
 
   /**
@@ -699,7 +906,8 @@ export class Viewer {
    * Podświetla wybrane pomieszczenie w 3D i przekazuje jego metrykę do UIManager
    */
   selectRoomById(roomId, moveCamera = true) {
-    const roomSpec = ROOMS_SPEC.find((r) => r.id === roomId);
+    const roomsList = this.eraMode === 'renovation' ? ROOMS_SPEC_RENOVATION : ROOMS_SPEC;
+    const roomSpec = roomsList.find((r) => r.id === roomId);
     if (!roomSpec) return;
 
     this.selectedRoomId = roomId;
@@ -809,6 +1017,7 @@ export class Viewer {
       }
 
       this.cameraManager.update(dt);
+      this._updateRenovationPinsProjection();
 
       this.renderer.render(this.scene, this.camera);
     };

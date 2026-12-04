@@ -13,11 +13,13 @@ import {
   levelKeyForClipY,
 } from '../data/levelsSpec.js';
 import { ArchiveModal } from './ArchiveModal.js';
+import { RenovationModal } from './RenovationModal.js';
 
 export class UIManager {
   constructor(viewer) {
     this.viewer = viewer;
     this.archiveModal = new ArchiveModal();
+    this.renovationModal = new RenovationModal(viewer, this);
 
     this.panelStates = {
       top: false,
@@ -53,6 +55,19 @@ export class UIManager {
   initCallbacks() {
     this.viewer.callbacks.onRoomSelected = (roomSpec) => {
       this.showRoomDetails(roomSpec);
+    };
+
+    this.viewer.callbacks.onEraChanged = () => {
+      this.syncRenovationUI();
+      if (this.currentViewMode === 'room') {
+        this.showLevelDetails(this.currentLevelKey);
+      } else {
+        this.showLevelDetails(this.currentLevelKey);
+      }
+    };
+
+    this.viewer.callbacks.onPinClicked = (ch) => {
+      this.focusOnRenovationChange(ch, this.viewer.showRenovationDiff);
     };
 
     this.viewer.callbacks.onMeasureUpdate = (data) => {
@@ -280,9 +295,12 @@ export class UIManager {
     }
 
     const level = getLevel(levelKey);
-    const rooms = getRoomsForLevel(levelKey);
+    const rooms = getRoomsForLevel(levelKey, this.viewer.eraMode);
 
-    if (eyebrow) eyebrow.textContent = `Kondygnacja · ${level.projElev} m`;
+    if (eyebrow) {
+      const modeTag = this.viewer.eraMode === 'renovation' ? ' · Projekt' : '';
+      eyebrow.textContent = `Kondygnacja · ${level.projElev} m${modeTag}`;
+    }
 
     if (levelView) {
       levelView.innerHTML = `
@@ -570,9 +588,17 @@ export class UIManager {
     window.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       const archiveDialog = document.getElementById('archive-modal');
-      if (archiveDialog && archiveDialog.open) return;
+      const renoDialog = document.getElementById('renovation-modal');
+      if ((archiveDialog && archiveDialog.open) || (renoDialog && renoDialog.open)) return;
 
-      if (e.code === 'KeyH') {
+      if (e.code === 'KeyR' && !this.viewer.cameraManager.walkMode) {
+        e.preventDefault();
+        const nextEra = this.viewer.eraMode === 'renovation' ? '1966' : 'renovation';
+        this.setEraModeUI(nextEra);
+      } else if (e.code === 'KeyD' && !this.viewer.cameraManager.walkMode) {
+        e.preventDefault();
+        this.setRenovationDiffUI(!this.viewer.showRenovationDiff);
+      } else if (e.code === 'KeyH') {
         e.preventDefault();
         this.toggleZenMode();
       } else if (e.code === 'KeyF') {
@@ -612,6 +638,95 @@ export class UIManager {
     this.viewer.setTwinMode(enableTwin);
   }
 
+  setEraModeUI(era) {
+    this.viewer.setEraMode(era);
+    this.syncRenovationUI();
+  }
+
+  setRenovationDiffUI(enabled) {
+    this.viewer.setRenovationDiff(enabled);
+    this.syncRenovationUI();
+  }
+
+  setRenovationPinsUI(enabled) {
+    this.viewer.setRenovationPins(enabled);
+    this.syncRenovationUI();
+  }
+
+  syncRenovationUI() {
+    const era = this.viewer.eraMode;
+    const isReno = era === 'renovation';
+    const isDiff = Boolean(this.viewer.showRenovationDiff && isReno);
+    const isPins = Boolean(this.viewer.showRenovationPins);
+
+    document.getElementById('btn-era-1955')?.classList.toggle('active', era === '1955');
+    document.getElementById('btn-era-1966')?.classList.toggle('active', era === '1966');
+    document.getElementById('btn-era-renovation')?.classList.toggle('active', isReno);
+
+    document.getElementById('btn-header-existing')?.classList.toggle('active', !isReno);
+    document.getElementById('btn-header-renovation')?.classList.toggle('active', isReno);
+
+    const headerDiff = document.getElementById('btn-header-diff');
+    const sidebarDiff = document.getElementById('btn-sidebar-diff');
+    headerDiff?.classList.toggle('active', isDiff);
+    sidebarDiff?.classList.toggle('active', isDiff);
+    if (sidebarDiff) sidebarDiff.textContent = isDiff ? '🔴🟢 Diff: WŁ.' : '🔴🟢 Tryb Diff';
+
+    const sidebarPins = document.getElementById('btn-sidebar-pins');
+    sidebarPins?.classList.toggle('active', isPins && isReno);
+    if (sidebarPins) sidebarPins.textContent = isPins ? '📍 Piny: WŁ.' : '📍 Piny Z1–14';
+
+    const diffLegend = document.getElementById('diff-legend');
+    diffLegend?.classList.toggle('hidden', !isDiff);
+
+    const sub = document.getElementById('brand-sub-text');
+    if (sub) {
+      if (isReno) {
+        sub.textContent = isDiff
+          ? 'Projekt przebudowy · Tryb Diff (Wyburzenia / Nowe)'
+          : 'Projekt przebudowy · ZMIANY 1–14 + taras drewniany';
+      } else if (era === '1955') {
+        sub.textContent = 'Cyfrowy bliźniak · Projekt pierwotny 1955';
+      } else {
+        sub.textContent = 'Cyfrowy bliźniak · Stan obecny (1966/2026)';
+      }
+    }
+
+    this.renovationModal?.syncControls();
+  }
+
+  /**
+   * Przełącza na wariant Przebudowa (opcjonalnie z trybem Diff), ustawia odpowiedni przekrój Y
+   * i płynnie podlatuje kamerą w miejsce wskazanej zmiany Z1–Z14.
+   */
+  focusOnRenovationChange(ch, enableDiff = false) {
+    if (enableDiff) {
+      this.viewer.setRenovationDiff(true);
+    } else if (this.viewer.eraMode !== 'renovation') {
+      this.viewer.setEraMode('renovation');
+    } else if (this.viewer.showRenovationDiff) {
+      this.viewer.setRenovationDiff(false);
+    }
+    this.syncRenovationUI();
+
+    const cutY = document.getElementById('slider-cut-y');
+    const valY = document.getElementById('val-cut-y');
+
+    if (typeof ch.clipY === 'number') {
+      this.viewer.sectionManager.setClipY(ch.clipY);
+      if (cutY) cutY.value = String(ch.clipY);
+      if (valY) valY.textContent = `Y = +${ch.clipY.toFixed(2)} m`;
+      this.selectLevel(ch.floorKey, false);
+    } else {
+      this.viewer.sectionManager.setClipY(12.5);
+      if (cutY) cutY.value = '11.5';
+      if (valY) valY.textContent = 'WYŁ.';
+      this.selectLevel(WHOLE_BUILDING.key, false);
+    }
+
+    this.viewer.cameraManager.flyTo(ch.camPos, ch.lookAt, 0.9);
+  }
+
   bindModeButtons() {
     const btnSingle = document.getElementById('btn-mode-single');
     const btnTwin = document.getElementById('btn-mode-twin');
@@ -619,20 +734,37 @@ export class UIManager {
     btnSingle?.addEventListener('click', () => this.setTwinModeUI(false));
     btnTwin?.addEventListener('click', () => this.setTwinModeUI(true));
 
-    const btnEra66 = document.getElementById('btn-era-1966');
-    const btnEra55 = document.getElementById('btn-era-1955');
+    document.getElementById('btn-era-1955')?.addEventListener('click', () => this.setEraModeUI('1955'));
+    document.getElementById('btn-era-1966')?.addEventListener('click', () => this.setEraModeUI('1966'));
+    document.getElementById('btn-era-renovation')?.addEventListener('click', () => this.setEraModeUI('renovation'));
 
-    btnEra66?.addEventListener('click', () => {
-      btnEra66.classList.add('active');
-      btnEra55?.classList.remove('active');
-      this.viewer.setEraMode('1966');
+    document.getElementById('btn-header-existing')?.addEventListener('click', () => this.setEraModeUI('1966'));
+    document.getElementById('btn-header-renovation')?.addEventListener('click', () => this.setEraModeUI('renovation'));
+
+    document.getElementById('btn-header-diff')?.addEventListener('click', () => {
+      this.setRenovationDiffUI(!this.viewer.showRenovationDiff);
+    });
+    document.getElementById('btn-sidebar-diff')?.addEventListener('click', () => {
+      this.setRenovationDiffUI(!this.viewer.showRenovationDiff);
+    });
+    document.getElementById('btn-sidebar-pins')?.addEventListener('click', () => {
+      if (this.viewer.eraMode !== 'renovation') {
+        this.setEraModeUI('renovation');
+        this.setRenovationPinsUI(true);
+      } else {
+        this.setRenovationPinsUI(!this.viewer.showRenovationPins);
+      }
     });
 
-    btnEra55?.addEventListener('click', () => {
-      btnEra55.classList.add('active');
-      btnEra66?.classList.remove('active');
-      this.viewer.setEraMode('1955');
+    document.getElementById('btn-diff-quick-compare')?.addEventListener('click', () => {
+      const next = this.viewer.eraMode === 'renovation' ? '1966' : 'renovation';
+      this.setEraModeUI(next);
     });
+    document.getElementById('btn-diff-close')?.addEventListener('click', () => {
+      this.setRenovationDiffUI(false);
+    });
+
+    this.syncRenovationUI();
   }
 
   bindSlidersAndCuts() {

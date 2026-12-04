@@ -5,6 +5,7 @@
  */
 
 import { ELEVATIONS, ARCHIVE_METADATA, ROOMS_SPEC } from './houseSpec.js';
+import { ROOMS_SPEC_RENOVATION } from './renovationSpec.js';
 
 const scan = ARCHIVE_METADATA.modernScan2026;
 
@@ -69,8 +70,13 @@ export function getLevel(key) {
   return LEVELS.find((l) => l.key === key) || WHOLE_BUILDING;
 }
 
-export function getRoomsForLevel(key) {
-  return ROOMS_SPEC.filter((r) => r.floorKey === key);
+export function getRoomsForLevel(key, eraMode = '1966') {
+  const source = eraMode === 'renovation' ? ROOMS_SPEC_RENOVATION : ROOMS_SPEC;
+  return source.filter((r) => r.floorKey === key);
+}
+
+export function getActiveRoomsSpec(eraMode = '1966') {
+  return eraMode === 'renovation' ? ROOMS_SPEC_RENOVATION : ROOMS_SPEC;
 }
 
 /** Wyznacza kondygnację na podstawie wysokości przekroju poziomego Y (suwak w sekcji Przekroje). */

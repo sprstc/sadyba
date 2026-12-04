@@ -124,17 +124,40 @@
   <button id="dock-expand-right" class="dock-tab dock-right glass-panel hidden" type="button" title="Rozwiń panel szczegółów (])">◀ Szczegóły</button>
   <button id="dock-expand-bottom" class="dock-tab dock-bottom glass-panel hidden" type="button" title="Rozwiń pasek widoków">▲ Widoki</button>
 
+  <!-- Pływająca legenda trybu DIFF (widoczna gdy aktywny tryb porównania wyburzeń i zmian) -->
+  <div id="diff-legend" class="diff-legend glass-panel hidden" role="status" aria-live="polite">
+    <span class="diff-legend-title">TRYB DIFF</span>
+    <span class="diff-chip diff-chip-red"><span class="reno-dot dot-red"></span> Wyburzenia</span>
+    <span class="diff-chip diff-chip-green"><span class="reno-dot dot-green"></span> Nowe elementy</span>
+    <button id="btn-diff-quick-compare" class="btn-mini" type="button" title="Przełącz szybki podgląd Obecny ↔ Przebudowa (R)">⇄ Obecny / Projekt</button>
+    <button id="btn-diff-close" class="btn-icon-xs" type="button" title="Wyłącz tryb Diff">✕</button>
+  </div>
+
   <!-- Nagłówek -->
   <header id="top-header" class="top-header glass-panel">
     <div class="brand-block">
       <div class="brand-emblem" aria-hidden="true">SB</div>
       <div class="brand-titles">
         <h1 class="brand-title">Segment bliźniaczy B</h1>
-        <p class="brand-sub">Cyfrowy bliźniak · 1955 / 1966 / 2026</p>
+        <p id="brand-sub-text" class="brand-sub">Cyfrowy bliźniak · Stan obecny (1966/2026)</p>
       </div>
     </div>
 
+    <!-- Szybki przełącznik: Stan obecny ↔ Przebudowa (R) + Diff (D) -->
+    <div class="header-state-bar" role="group" aria-label="Przełącznik stanu modelu 3D">
+      <div class="segmented-control header-era-switch">
+        <button id="btn-header-existing" class="seg-btn active" type="button" title="Stan obecny wg inwentaryzacji 1966/2026 (skrót R)">Obecny</button>
+        <button id="btn-header-renovation" class="seg-btn seg-btn-reno" type="button" title="Projekt przebudowy wg architekta ZMIANY 1–14 (skrót R)">✨ Przebudowa</button>
+      </div>
+      <button id="btn-header-diff" class="btn-secondary btn-diff-pill" type="button" title="Tryb Diff: wyburzenia na czerwono, nowe na zielono (skrót D)">
+        🔴🟢 <span class="btn-label">Diff</span>
+      </button>
+    </div>
+
     <nav class="header-actions" aria-label="Akcje">
+      <button id="btn-open-renovation" class="btn-reno-modal" type="button" title="Otwórz modal Projektu Przebudowy (katalog ZMIAN 1–14, suwak piwnicy, teleport 3D)">
+        🛠️ <span class="btn-label">Zmiany (14)</span>
+      </button>
       <button id="btn-walk-mode" class="btn-secondary desktop-only" type="button" title="Tryb spaceru 3D FPP / TPP (WASD + mysz, C = kamera, E = drzwi)">
         🚶 <span class="btn-label">Spacer</span>
       </button>
@@ -186,9 +209,14 @@
             <button id="btn-mode-single" class="seg-btn active" type="button" title="Tylko segment północny (B)">Segment B</button>
             <button id="btn-mode-twin" class="seg-btn" type="button" title="Cały bliźniak (A+B)">Bliźniak A+B</button>
           </div>
-          <div class="segmented-control mt-6" role="group" aria-label="Stan historyczny">
-            <button id="btn-era-1966" class="seg-btn active" type="button" title="Stan wg inwentaryzacji 1966 r. i pomiarów 2026 (z werandą i drugim garażem)">Stan 1966/2026</button>
-            <button id="btn-era-1955" class="seg-btn" type="button" title="Projekt pierwotny z 1955 r. (otwarty taras parteru, kubatura 533 m³)">Projekt 1955</button>
+          <div class="segmented-control mt-6" role="group" aria-label="Stan budynku">
+            <button id="btn-era-1955" class="seg-btn" type="button" title="Projekt pierwotny z 1955 r. (otwarty taras parteru, kubatura 533 m³)">1955</button>
+            <button id="btn-era-1966" class="seg-btn active" type="button" title="Stan obecny wg inwentaryzacji 1966 r. i pomiarów 2026">Obecny</button>
+            <button id="btn-era-renovation" class="seg-btn seg-btn-reno" type="button" title="Projekt przebudowy wg architekta (ZMIANY 1–14 + taras drewniany)">Przebudowa</button>
+          </div>
+          <div class="reno-sidebar-tools mt-6">
+            <button id="btn-sidebar-diff" class="btn-mini" type="button" title="Podświetl wyburzenia na czerwono i nowe elementy na zielono (D)">🔴🟢 Tryb Diff</button>
+            <button id="btn-sidebar-pins" class="btn-mini active" type="button" title="Pokaż klikalne znaczniki zmian Z1–Z14 w 3D">📍 Piny Z1–14</button>
           </div>
         </div>
       </section>
@@ -369,6 +397,22 @@
     <button class="mnav-btn" data-sheet="right" type="button" aria-pressed="false"><span aria-hidden="true">ℹ️</span><span>Szczegóły</span></button>
     <button class="mnav-btn" data-sheet="bottom" type="button" aria-pressed="false"><span aria-hidden="true">🎥</span><span>Widoki</span></button>
   </nav>
+
+  <!-- Modal Projektu Przebudowy (ZMIANA 1 – ZMIANA 14 + przełącznik Obecny / Projektowany + Tryb Diff) -->
+  <dialog id="renovation-modal" class="archive-dialog renovation-dialog">
+    <div class="modal-inner glass-panel">
+      <div class="modal-header">
+        <div>
+          <div class="brand-kicker">PROJEKT PRZEBUDOWY • RYSUNKI WYKONAWCZE ARCHITEKTA (ZMIANA 1 – ZMIANA 14)</div>
+          <h2 class="modal-title">PRZEBUDOWA SEGMENTU B – KATALOG ZMIAN I PORÓWNANIE 3D</h2>
+        </div>
+        <button id="btn-close-renovation" class="btn-close-modal" type="button" aria-label="Zamknij">✕</button>
+      </div>
+      <div id="renovation-modal-content" class="modal-body">
+        <!-- Wypełniane przez RenovationModal.js -->
+      </div>
+    </div>
+  </dialog>
 
   <!-- Modal Dokumentacji Archiwalnej 1955 / 1966 / 2026 -->
   <dialog id="archive-modal" class="archive-dialog">

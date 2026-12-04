@@ -14,7 +14,7 @@ export class SurroundingsBuilder {
     this.labelAnchors = [];
   }
 
-  build() {
+  build(options = {}) {
     const surroundingsGroup = new THREE.Group();
     surroundingsGroup.name = 'Layer_Surroundings';
 
@@ -24,11 +24,13 @@ export class SurroundingsBuilder {
     const dimensionsGroup = new THREE.Group();
     dimensionsGroup.name = 'Layer_Dimensions';
 
-    // Budujemy otoczenie Segmentu B (północnego) oraz grupę bliźniaczą Segmentu A (południowego)
-    const segBSurroundings = this.buildPlotHalf(false);
+    // Budujemy otoczenie Segmentu B (północnego – z uwzględnieniem ewentualnej przebudowy Z2/Z4)
+    // oraz grupę bliźniaczą Segmentu A (południowego – zawsze stan bazowy 1966)
+    const segBSurroundings = this.buildPlotHalf(false, options);
+    segBSurroundings.name = 'Surroundings_SegmentB';
     surroundingsGroup.add(segBSurroundings);
 
-    const segASurroundings = this.buildPlotHalf(true);
+    const segASurroundings = this.buildPlotHalf(true, { isRenovation: false, showDiff: false });
     segASurroundings.name = 'Surroundings_TwinSegmentA';
     surroundingsGroup.add(segASurroundings);
 
@@ -44,6 +46,7 @@ export class SurroundingsBuilder {
 
     return {
       surroundingsGroup,
+      segBSurroundings,
       segASurroundings,
       utilityPoleGroup,
       dimensionsGroup,
@@ -55,12 +58,16 @@ export class SurroundingsBuilder {
    * Buduje działkę jednego segmentu (false = Segment B północny Z in [-10.52, 0],
    * true = Segment A południowy odbity lustrzanie Z in [0, +10.52]).
    */
-  buildPlotHalf(isSouthTwin = false) {
+  buildPlotHalf(isSouthTwin = false, options = {}) {
     const group = new THREE.Group();
     const m = this.materials;
     const signZ = isSouthTwin ? -1 : 1;
+    const isReno = !isSouthTwin && Boolean(options.isRenovation);
+    const showDiff = isReno && Boolean(options.showDiff);
+    const matNew = (normalMat, accent = false) =>
+      showDiff ? (accent ? m.get('diffNewAccent') : m.get('diffNewSolid')) : normalMat;
 
-    // 1. Trawnik ogrodowy z wycięciem pod budynek, werandę (pomieszczenie użytkowe w podziemiu) i zjazd garażowy
+    // 1. Trawnik ogrodowy z wycięciem pod budynek, werandę, zjazd garażowy oraz studzienkę ZMIANY 2
     // Część zachodnia za werandą (ogród tylny: X od -19.63 do -8.20, Z od 0 do -10.52)
     const backLawn = new THREE.Mesh(
       new THREE.BoxGeometry(11.43, 0.16, 10.52),
@@ -71,20 +78,76 @@ export class SurroundingsBuilder {
     group.add(backLawn);
 
     // Pas boczny północny (X od -8.20 do +10.50, Z od -6.08 do -10.52 -> szer. 4.44 m)
-    const sideLawn = new THREE.Mesh(
-      new THREE.BoxGeometry(18.70, 0.16, 4.44),
-      m.get('grass')
-    );
-    sideLawn.position.set(1.15, -0.08, signZ * -8.30);
-    sideLawn.receiveShadow = true;
-    group.add(sideLawn);
+    if (isReno) {
+      // ZMIANA 2: Wycięcie w trawniku na studzienkę doświetlającą okna piwnicznego (X: -7.65..-6.05, Z: -7.15..-6.08)
+      const addLawnPatch = (x1, x2, z1, z2) => {
+        const sx = Math.abs(x2 - x1);
+        const sz = Math.abs(z2 - z1);
+        if (sx < 0.02 || sz < 0.02) return;
+        const patch = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.16, sz), m.get('grass'));
+        patch.position.set((x1 + x2) * 0.5, -0.08, signZ * ((z1 + z2) * 0.5));
+        patch.receiveShadow = true;
+        group.add(patch);
+      };
+      // Pas zewnętrzny za studzienką (Z: -10.52..-7.15, X: -8.20..+10.50)
+      addLawnPatch(-8.20, 10.50, -10.52, -7.15);
+      // Pas przy ścianie na zachód od studzienki (X: -8.20..-7.65, Z: -7.15..-6.08)
+      addLawnPatch(-8.20, -7.65, -7.15, -6.08);
+      // Pas przy ścianie na wschód od studzienki (X: -6.05..+10.50, Z: -7.15..-6.08)
+      addLawnPatch(-6.05, 10.50, -7.15, -6.08);
 
-    // Przedogródek przed kotłownią (przy osi dylatacji: X od +5.50 do +10.50, Z od 0.00 do -2.70)
+      // ZMIANA 2: Studzienka doświetlająca okna piwnicznego (zagłębienie -0.68 m + murki oporowe + odwodnienie)
+      const wellGroup = new THREE.Group();
+      wellGroup.name = 'ZMIANA2_WindowWell';
+      const wx1 = -7.65;
+      const wx2 = -6.05;
+      const wz1 = -7.15;
+      const wz2 = -6.08;
+      const wDepth = 0.72; // zagłębienie ok. 65-70 cm
+      const wMat = matNew(m.get('wellConcrete'), false);
+
+      // Dno studzienki ze żwirem i kratką odpływową
+      const wellFloor = new THREE.Mesh(new THREE.BoxGeometry(wx2 - wx1, 0.10, wz2 - wz1), wMat);
+      wellFloor.position.set((wx1 + wx2) * 0.5, -wDepth - 0.05, (wz1 + wz2) * 0.5);
+      wellFloor.receiveShadow = true;
+      const wellDrain = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.025, 0.22), matNew(m.get('steelBeam'), true));
+      wellDrain.position.set((wx1 + wx2) * 0.5, -wDepth + 0.015, wz1 + 0.35);
+
+      // 3 murki oporowe studzienki (północny, zachodni, wschodni) wystające 6 cm nad teren (ochrona przed wodą)
+      const wallH = wDepth + 0.08;
+      const wellNorth = new THREE.Mesh(new THREE.BoxGeometry(wx2 - wx1 + 0.24, wallH, 0.14), wMat);
+      wellNorth.position.set((wx1 + wx2) * 0.5, -wDepth + wallH * 0.5, wz1 - 0.05);
+      wellNorth.castShadow = true;
+      wellNorth.userData.isObstacleCollider = true;
+
+      const wellWest = new THREE.Mesh(new THREE.BoxGeometry(0.14, wallH, wz2 - wz1 + 0.08), wMat);
+      wellWest.position.set(wx1 - 0.05, -wDepth + wallH * 0.5, (wz1 + wz2) * 0.5);
+      wellWest.userData.isObstacleCollider = true;
+
+      const wellEast = new THREE.Mesh(new THREE.BoxGeometry(0.14, wallH, wz2 - wz1 + 0.08), wMat);
+      wellEast.position.set(wx2 + 0.05, -wDepth + wallH * 0.5, (wz1 + wz2) * 0.5);
+      wellEast.userData.isObstacleCollider = true;
+
+      wellGroup.add(wellFloor, wellDrain, wellNorth, wellWest, wellEast);
+      group.add(wellGroup);
+    } else {
+      const sideLawn = new THREE.Mesh(
+        new THREE.BoxGeometry(18.70, 0.16, 4.44),
+        m.get('grass')
+      );
+      sideLawn.position.set(1.15, -0.08, signZ * -8.30);
+      sideLawn.receiveShadow = true;
+      group.add(sideLawn);
+    }
+
+    // Przedogródek przed kotłownią (w ZMIANIE 4 lekko zwężony na rzecz szerszego zjazdu do garażu!)
+    const zRampSouth = isReno ? -2.50 : -2.70;
+    const zRampNorth = isReno ? -5.80 : -5.60;
     const frontLawn = new THREE.Mesh(
-      new THREE.BoxGeometry(5.00, 0.16, 2.70),
+      new THREE.BoxGeometry(5.00, 0.16, Math.abs(zRampSouth)),
       m.get('grass')
     );
-    frontLawn.position.set(8.00, -0.08, signZ * -1.35);
+    frontLawn.position.set(8.00, -0.08, signZ * (zRampSouth * 0.5));
     frontLawn.receiveShadow = true;
     group.add(frontLawn);
 
@@ -99,34 +162,63 @@ export class SurroundingsBuilder {
     veranda1955Patch.visible = false;
     group.add(veranda1955Patch);
 
-    // Wąski pas przedogródka przy narożniku NE obok zjazdu (X od +5.50 do +10.50, Z od -5.60 do -6.08)
-    const northFrontStrip = new THREE.Mesh(
-      new THREE.BoxGeometry(5.00, 0.16, 0.48),
-      m.get('grass')
-    );
-    northFrontStrip.position.set(8.00, -0.08, signZ * -5.84);
-    northFrontStrip.receiveShadow = true;
-    group.add(northFrontStrip);
+    // Wąski pas przedogródka przy narożniku NE obok zjazdu
+    const northStripW = Math.abs(-6.08 - zRampNorth);
+    if (northStripW > 0.05) {
+      const northFrontStrip = new THREE.Mesh(
+        new THREE.BoxGeometry(5.00, 0.16, northStripW),
+        m.get('grass')
+      );
+      northFrontStrip.position.set(8.00, -0.08, signZ * ((zRampNorth - 6.08) * 0.5));
+      northFrontStrip.receiveShadow = true;
+      group.add(northFrontStrip);
+    }
 
-    // 2. ZJAZD DO GARAŻU (X od +10.50 na Y=0.00 w dół do X=+5.50 na Y=-0.92, Z in [-5.60, -2.70], oś Z = -4.15 m)
-    // Zjazd prowadzi bezpośrednio do bramy Garażu I (19,95 m²), a nie do kotłowni!
-    const rampLength = Math.hypot(5.00, 0.92);
-    const rampAngle = Math.atan2(0.92, 5.00); // nachylenie ok. 10.4°
-    const rampMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(rampLength, 0.14, 2.90),
-      m.get('asphalt')
-    );
-    rampMesh.position.set(8.00, -0.46 - 0.05, signZ * -4.15);
-    rampMesh.rotation.z = rampAngle;
-    rampMesh.receiveShadow = true;
-    rampMesh.name = 'Zjazd do garażu (5.00 m)';
-    group.add(rampMesh);
+    // 2. ZJAZD DO GARAŻU (ZMIANA 4: poszerzony z 2,90 m do 3,30 m i wypłaszczony profil najazdu!)
+    const rampW = Math.abs(zRampNorth - zRampSouth); // 2.90 m lub 3.30 m
+    const rampCenterZ = (zRampNorth + zRampSouth) * 0.5; // -4.15 m
+    if (isReno) {
+      // Łagodniejszy (wypłaszczony) 2-odcinkowy zjazd: płaski odcinek przy bramie (1.15 m) + łagodny spadek do ulicy (4.20 m)
+      const flatLen = 1.15;
+      const flatApron = new THREE.Mesh(
+        new THREE.BoxGeometry(flatLen, 0.14, rampW),
+        matNew(m.get('asphalt'))
+      );
+      flatApron.position.set(5.50 + flatLen * 0.5, -0.92 - 0.05, signZ * rampCenterZ);
+      flatApron.receiveShadow = true;
+      group.add(flatApron);
 
-    // Mury oporowe boczne zjazdu do garażu (Z = -2.70 i Z = -5.60)
-    for (const zWall of [-2.70, -5.60]) {
+      const slopeRun = 4.35; // sięga 0.5 m w stronę podjazdu przy bramie wjazdowej dla złagodzenia kąta
+      const slopeLen = Math.hypot(slopeRun, 0.92);
+      const slopeAngle = Math.atan2(0.92, slopeRun);
+      const rampMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(slopeLen, 0.14, rampW),
+        matNew(m.get('asphalt'))
+      );
+      rampMesh.position.set(5.50 + flatLen + slopeRun * 0.5, -0.46 - 0.05, signZ * rampCenterZ);
+      rampMesh.rotation.z = slopeAngle;
+      rampMesh.receiveShadow = true;
+      rampMesh.name = 'ZMIANA 4: Poszerzony i wypłaszczony zjazd do garażu (3,30 m)';
+      group.add(rampMesh);
+    } else {
+      const rampLength = Math.hypot(5.00, 0.92);
+      const rampAngle = Math.atan2(0.92, 5.00); // nachylenie ok. 10.4°
+      const rampMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(rampLength, 0.14, rampW),
+        m.get('asphalt')
+      );
+      rampMesh.position.set(8.00, -0.46 - 0.05, signZ * rampCenterZ);
+      rampMesh.rotation.z = rampAngle;
+      rampMesh.receiveShadow = true;
+      rampMesh.name = 'Zjazd do garażu (5.00 m)';
+      group.add(rampMesh);
+    }
+
+    // Mury oporowe boczne zjazdu do garażu
+    for (const zWall of [zRampSouth, zRampNorth]) {
       const wall = new THREE.Mesh(
-        new THREE.BoxGeometry(5.00, 1.15, 0.22),
-        m.get('concrete')
+        new THREE.BoxGeometry(5.00, 1.15, 0.20),
+        matNew(m.get('concrete'))
       );
       wall.position.set(8.00, -0.42, signZ * zWall);
       wall.castShadow = true;
@@ -134,21 +226,20 @@ export class SurroundingsBuilder {
       wall.userData.isWallCollider = true;
       group.add(wall);
 
-      // Czapka muru oporowego
       const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(5.04, 0.06, 0.28),
+        new THREE.BoxGeometry(5.04, 0.06, 0.26),
         m.get('plinthPlaster')
       );
       cap.position.set(8.00, 0.18, signZ * zWall);
       group.add(cap);
     }
 
-    // Kratka ściekowa liniowa przed bramą garażową (X = +5.68, Y = -0.91, Z = -4.15)
+    // Kratka ściekowa liniowa przed bramą garażową
     const drain = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.03, 2.60),
-      m.get('steelBeam')
+      new THREE.BoxGeometry(0.22, 0.03, isReno ? 3.05 : 2.60),
+      matNew(m.get('steelBeam'), true)
     );
-    drain.position.set(5.68, -0.91, signZ * -4.15);
+    drain.position.set(5.68, -0.91, signZ * rampCenterZ);
     group.add(drain);
 
     // 3. Chodnik wejściowy od furtki (X = +10.50, Z = -7.35) do schodów ganku północnego

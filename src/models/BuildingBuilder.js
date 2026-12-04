@@ -12,6 +12,7 @@
 
 import * as THREE from 'three';
 import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC } from '../data/houseSpec.js';
+import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js';
 
 export class BuildingBuilder {
   constructor(materialsManager) {
@@ -19,11 +20,41 @@ export class BuildingBuilder {
   }
 
   /**
+   * Pomocnik trybu Diff: zwraca materiał „Nowy (zielony)” w trybie Diff lub normalny materiał PBR.
+   */
+  _matNew(normalMat, accent = false) {
+    if (this._buildOptions?.isRenovation && this._buildOptions?.showDiff) {
+      return accent ? this.mats.diffNewAccent : this.mats.diffNewSolid;
+    }
+    return normalMat;
+  }
+
+  /**
+   * Pomocnik trybu Diff: dodaje półprzezroczystego czerwonego „ducha” wyburzanego elementu.
+   */
+  _addDemolishGhost(parent, sx, sy, sz, x, y, z, name = 'Wyburzenie') {
+    if (!this._buildOptions?.isRenovation || !this._buildOptions?.showDiff) return;
+    const geo = new THREE.BoxGeometry(sx, sy, sz);
+    const mesh = new THREE.Mesh(geo, this.mats.diffDemolish);
+    mesh.position.set(x, y, z);
+    mesh.name = `DIFF_Demolish_${name}`;
+    mesh.userData.isDiffGhost = true;
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(geo),
+      new THREE.LineBasicMaterial({ color: 0xf87171, transparent: true, opacity: 0.78 })
+    );
+    mesh.add(edges);
+    parent.add(mesh);
+  }
+
+  /**
    * Buduje wszystkie kondygnacje naziemne dla pojedynczego segmentu.
-   * @param {Object} options - { includeVeranda1966: boolean }
+   * @param {Object} options - { includeVeranda1966: boolean, isRenovation?: boolean, showDiff?: boolean }
    */
   build(options = { includeVeranda1966: true }) {
     this._buildOptions = options;
+    const isReno = Boolean(options.isRenovation);
+
     const groundFloorGroup = new THREE.Group();
     groundFloorGroup.name = 'Layer_GroundFloor';
     groundFloorGroup.userData.explodeLevel = 0.5;
@@ -49,31 +80,25 @@ export class BuildingBuilder {
     // 1. PARTER (Y = +1.60 do +4.40 m)
     this._buildGroundFloor(groundFloorGroup, interiorsGroup, walkables, options);
 
-    // 2. SCHODY ZABIEGOWE DĘBOWE (z posadzki parteru +1.64 m na posadzkę I piętra +4.74 m)
-    const mainStairs = this._buildOakWinderStairs(
-      ELEVATIONS.GROUND_FLOOR + 0.04,
-      ELEVATIONS.FIRST_FLOOR + 0.04,
-      18,
-      true
-    );
+    // 2. SCHODY PARTER -> I PIĘTRO (ZMIANA 12: w przebudowie schody 4-zabiegowe)
+    const mainStairs = isReno
+      ? this._buildFourWinderStairs(ELEVATIONS.GROUND_FLOOR + 0.04, ELEVATIONS.FIRST_FLOOR + 0.04, 17, true)
+      : this._buildOakWinderStairs(ELEVATIONS.GROUND_FLOOR + 0.04, ELEVATIONS.FIRST_FLOOR + 0.04, 18, true);
     groundFloorGroup.add(mainStairs);
     walkables.push(...mainStairs.children);
 
     // 3. I PIĘTRO (Y = +4.70 do +7.28 m) + TARAS + GZYMS PODOKAPOWY
     this._buildFirstFloor(firstFloorGroup, interiorsGroup, walkables, options);
 
-    // 4. SCHODY NA PODDASZE (z posadzki I piętra +4.74 m na strych +7.59 m: 14 stopni × 21/21 cm wg rzutu 1966 r.)
-    const atticStairs = this._buildOakWinderStairs(
-      ELEVATIONS.FIRST_FLOOR + 0.04,
-      ELEVATIONS.ATTIC_FLOOR + 0.04,
-      14,
-      false
-    );
+    // 4. SCHODY NA PODDASZE (ZMIANA 13: w przebudowie schody 4-zabiegowe)
+    const atticStairs = isReno
+      ? this._buildFourWinderStairs(ELEVATIONS.FIRST_FLOOR + 0.04, ELEVATIONS.ATTIC_FLOOR + 0.04, 15, false)
+      : this._buildOakWinderStairs(ELEVATIONS.FIRST_FLOOR + 0.04, ELEVATIONS.ATTIC_FLOOR + 0.04, 14, false);
     firstFloorGroup.add(atticStairs);
     walkables.push(...atticStairs.children);
 
-    // 5. PODDASZE / PIĘTRO 2 (Y = +7.55 m: posadzka i ścianki działowe 37 m² + 13 m²)
-    this._buildAtticFloorAndPartitions(atticWallsGroup, walkables);
+    // 5. PODDASZE / PIĘTRO 2 (ZMIANA 14: w przebudowie 2 gabinety + łazienka + GK)
+    this._buildAtticFloorAndPartitions(atticWallsGroup, walkables, options, interiorsGroup);
 
     // 6. WINOROŚL OGRODOWA (oplatająca werandę i balustradę tarasu I piętra)
     if (options.includeVeranda1966) {
@@ -83,7 +108,8 @@ export class BuildingBuilder {
     // 7. KLIKALNE STREFY POMIESZCZEŃ (Raycasting + obrys podświetlenia)
     this._buildInteractiveRoomVolumes(
       { groundFloorGroup, firstFloorGroup, atticWallsGroup },
-      interactiveRooms
+      interactiveRooms,
+      isReno
     );
 
     return {
@@ -101,6 +127,7 @@ export class BuildingBuilder {
   // PARTER (PIĘTRO 0: Y = +1.60 m .. +4.40 m)
   // ==========================================================================
   _buildGroundFloor(group, interiorsGroup, walkables, options) {
+    const isReno = Boolean(options.isRenovation);
     const y0 = ELEVATIONS.GROUND_FLOOR;   // +1.60 m
     const y1 = ELEVATIONS.GROUND_CEILING; // +4.40 m
     const tExt = WALL_THICKNESS.EXT_MAIN; // 0.38 m
@@ -124,30 +151,39 @@ export class BuildingBuilder {
       walkables.push(mesh);
     };
 
-    // Salon (klepka dębowa w jodełkę)
-    addFloorTile(-5.15, -1.10, -5.70, -0.38, this.mats.oakParquet);
-    // Pokój frontowy / gabinet (12,52 m² wg rzutu 1966 r. – klepka dębowa w jodełkę)
-    addFloorTile(1.05, 5.12, -5.70, -2.45, this.mats.oakParquet);
-    // Centralny Wiatrołap / Ganek wejściowy (1,61 m², głęb. 95 cm × szer. 170 cm wg rzutu 1966 r.):
-    // Zagłębiony centralnie między podestem zewnętrznym (Z = -6.22 m) a korytarzem (Z = -5.27 m) w osi X = -0.02 m!
-    addFloorTile(-0.87, 0.83, -6.22, -5.27, this.mats.terrazzo);
-    // Korytarz główny (7,24 m²) w układzie litery "L":
-    // - pełna szerokość części północnej przed schodami (X od -1.10 do +1.05, Z od -5.27 do -2.85),
-    // - przejście wzdłuż biegu schodów (X od +0.02 do +1.05, Z od -2.85 do -1.35),
-    // - wnęka rozdzielcza "L" (110×90 cm: X od +1.05 do +1.95, Z od -2.45 do -1.35) przed wejściem do pokoju, kuchni i WC!
-    // Otwór nad biegiem schodów piwnicznych (X od -0.95 do +0.02, Z od -2.65 do -0.38) pozostaje otwarty!
-    addFloorTile(-1.10, 1.05, -5.27, -2.85, this.mats.oakParquet);
-    addFloorTile(-0.95, 0.02, -2.85, -2.65, this.mats.oakParquet);
-    addFloorTile(0.02, 1.05, -2.85, -1.35, this.mats.oakParquet);
-    addFloorTile(1.05, 1.95, -2.45, -1.35, this.mats.oakParquet);
-    // Toaleta / WC parteru (0,99 m², 120×97 cm w narożniku przy kominie: X od +1.02 do +2.22, Z od -1.35 do -0.38)
-    addFloorTile(1.02, 2.22, -1.35, -0.38, this.mats.terrazzo);
-    // Kuchnia (5,96 m², 230×284 cm + strefa wejściowa: jasna drobna terakota/mozaika jak na zdjęciu z wnętrza)
-    addFloorTile(1.95, 2.22, -2.45, -1.35, this.mats.verandaMosaic);
-    addFloorTile(2.22, 5.12, -2.45, -0.38, this.mats.verandaMosaic);
+    if (isReno) {
+      // ZMIANA 7.1: Jednolita nowa posadzka z ogrzewaniem podłogowym (Salon + Weranda + Otwarta Kuchnia + Hol)
+      const floorMat = this._matNew(this.mats.modernOakFloor);
+      // Połączony salon z dawną werandą (bez progu!)
+      addFloorTile(xVeranda + 0.25, -1.10, -5.75, -0.38, floorMat);
+      // Trakt frontowy (otwarta kuchnia z jadalnią)
+      addFloorTile(1.05, 5.12, -5.70, -0.38, floorMat);
+      // Otwarty hol wokół schodów (z otworem nad schodami piwnicznymi X: -0.95..+0.02, Z: -2.85..-0.38)
+      addFloorTile(-1.10, 1.05, -5.20, -2.85, floorMat);
+      addFloorTile(0.02, 1.05, -2.85, -1.35, floorMat);
+      // Posadzka przebudowanego wiatrołapu (ZMIANA 8)
+      addFloorTile(-0.45, 1.50, -7.25, -5.20, this._matNew(this.mats.terrazzo));
+    } else {
+      // Salon (klepka dębowa w jodełkę)
+      addFloorTile(-5.15, -1.10, -5.70, -0.38, this.mats.oakParquet);
+      // Pokój frontowy / gabinet (12,52 m² wg rzutu 1966 r. – klepka dębowa w jodełkę)
+      addFloorTile(1.05, 5.12, -5.70, -2.45, this.mats.oakParquet);
+      // Centralny Wiatrołap / Ganek wejściowy (1,61 m², głęb. 95 cm × szer. 170 cm wg rzutu 1966 r.)
+      addFloorTile(-0.87, 0.83, -6.22, -5.27, this.mats.terrazzo);
+      // Korytarz główny (7,24 m²) w układzie litery "L"
+      addFloorTile(-1.10, 1.05, -5.27, -2.85, this.mats.oakParquet);
+      addFloorTile(-0.95, 0.02, -2.85, -2.65, this.mats.oakParquet);
+      addFloorTile(0.02, 1.05, -2.85, -1.35, this.mats.oakParquet);
+      addFloorTile(1.05, 1.95, -2.45, -1.35, this.mats.oakParquet);
+      // Toaleta / WC parteru (0,99 m²)
+      addFloorTile(1.02, 2.22, -1.35, -0.38, this.mats.terrazzo);
+      // Kuchnia (5,96 m²)
+      addFloorTile(1.95, 2.22, -2.45, -1.35, this.mats.verandaMosaic);
+      addFloorTile(2.22, 5.12, -2.45, -0.38, this.mats.verandaMosaic);
+    }
 
     // Ściana zewnętrzna WSCHODNIA (od ulicy frontowej, X = +5.50 m)
-    // Okno kuchni (90×150 cm) i duże okno sypialni frontowej (152×150 cm)
+    // UWAGA KONSERWATORSKA: Okna frontowe od ulicy (152×150 oraz 90×150 cm) ZACHOWANE BEZ ZMIAN!
     this._buildWall(group, {
       axis: 'Z',
       fixedCoord: xFront - tExt * 0.5,
@@ -164,7 +200,6 @@ export class BuildingBuilder {
     });
 
     // Ściana zewnętrzna PÓŁNOCNA (od wejścia, Z = -6.08 m)
-    // Okno salonu (155×150 cm), centralna wnęka ganku/wiatrołapu (X od -0.87 do +0.83 m) oraz okno gabinetu (150×150 cm)
     this._buildWall(group, {
       axis: 'X',
       fixedCoord: zNorth + tExt * 0.5,
@@ -174,11 +209,18 @@ export class BuildingBuilder {
       yBottom: y0,
       yTop: y1,
       material: this.mats.facadePlaster,
-      openings: [
-        { cMin: -3.95, cMax: -2.40, yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window2' },
-        { cMin: -0.62, cMax: 0.58,  yMin: y0,        yMax: y0 + 2.18, type: 'openArch' },
-        { cMin: 2.35,  cMax: 3.85,  yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window2' },
-      ],
+      openings: isReno
+        ? [
+            { cMin: -3.95, cMax: -2.40, yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window2' },
+            // ZMIANA 8: szersze przejście w ścianie północnej do nowego wiatrołapu
+            { cMin: -0.35, cMax: 1.35,  yMin: y0,        yMax: y0 + 2.35, type: 'openArch' },
+            { cMin: 2.35,  cMax: 3.85,  yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window2' },
+          ]
+        : [
+            { cMin: -3.95, cMax: -2.40, yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window2' },
+            { cMin: -0.62, cMax: 0.58,  yMin: y0,        yMax: y0 + 2.18, type: 'openArch' },
+            { cMin: 2.35,  cMax: 3.85,  yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window2' },
+          ],
     });
 
     // Ściana POŁUDNIOWA (dylatacyjna / kominowa, Z = 0.00 m)
@@ -195,69 +237,143 @@ export class BuildingBuilder {
     });
 
     // Ściana ZACHODNIA korpusu głównego (między Salonem a Werandą, X = -5.50 m)
-    // Drzwi dwuskrzydłowe przeszklone (145×215 cm) + szerokie okno wewnętrzne (200×150 cm)
-    this._buildWall(group, {
-      axis: 'Z',
-      fixedCoord: xMainRear + 0.175,
-      thickness: 0.35,
-      start: zNorth + tExt,
-      end: zSouth - tExt,
-      yBottom: y0,
-      yTop: y1,
-      material: options.includeVeranda1966 ? this.mats.interiorWall : this.mats.facadePlaster,
-      openings: [
-        { cMin: -4.85, cMax: -2.85, yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window3' },
-        { cMin: -2.40, cMax: -0.95, yMin: y0,        yMax: y0 + 2.15, type: 'glazedDoubleDoor' },
-      ],
-    });
+    if (isReno) {
+      // ZMIANA 7: Wyburzenie ściany nośnej + wykonanie podciągu (nadproża stalowego) w salonie!
+      const beamH = 0.36;
+      const beamMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.38, beamH, Math.abs((zSouth - tExt) - (zNorth + tExt))),
+        this._matNew(this.mats.steelLintelNew, true)
+      );
+      beamMesh.position.set(xMainRear + 0.175, y1 - beamH * 0.5, ((zNorth + tExt) + (zSouth - tExt)) * 0.5);
+      beamMesh.castShadow = true;
+      beamMesh.receiveShadow = true;
+      beamMesh.name = 'ZMIANA 7: Podciąg stalowy w ścianie nośnej salonu';
+      group.add(beamMesh);
 
-    // WERANDA OGRODOWA (1966 r.: 13.50 m² / 2026: Jadalnia 14.2 m²) lub Taras (1955 r.)
-    if (options.includeVeranda1966) {
-      addFloorTile(xVeranda + 0.25, xMainRear, -5.83, -0.25, this.mats.verandaMosaic);
+      // Filarki oporowe podciągu po bokach (po 35 cm od ścian zewnętrznych)
+      for (const zPier of [zNorth + tExt + 0.18, zSouth - tExt - 0.18]) {
+        const pier = new THREE.Mesh(
+          new THREE.BoxGeometry(0.35, y1 - y0 - beamH, 0.36),
+          this.mats.interiorWall
+        );
+        pier.position.set(xMainRear + 0.175, y0 + (y1 - y0 - beamH) * 0.5, zPier);
+        pier.castShadow = true;
+        pier.userData.isWallCollider = true;
+        group.add(pier);
+      }
 
-      // Ściana zachodnia werandy (X = -8.20 m):
-      // Zgodnie ze zdjęciem z natury: po lewej (od północy, Z od -5.35 do -4.50 m) znajdują się białe,
-      // w pełni przeszklone drzwi ogrodowe wychodzące wprost na podest schodów ogrodowych,
-      // połączone w jeden zestaw z oknem panoramicznym (Z od -4.50 do -3.15 m),
-      // a po prawej (Z od -2.80 do -0.70 m) drugie szerokie okno panoramiczne.
+      // W trybie Diff: czerwony duch wyburzonej ściany nośnej między salonem a werandą
+      this._addDemolishGhost(
+        group,
+        0.35,
+        y1 - y0 - beamH,
+        4.60,
+        xMainRear + 0.175,
+        y0 + (y1 - y0 - beamH) * 0.5,
+        -3.04,
+        'ScianaNosnaSalonWeranda_Z7'
+      );
+    } else {
       this._buildWall(group, {
         axis: 'Z',
-        fixedCoord: xVeranda + 0.125,
-        thickness: 0.25,
-        start: zNorth,
-        end: zSouth,
+        fixedCoord: xMainRear + 0.175,
+        thickness: 0.35,
+        start: zNorth + tExt,
+        end: zSouth - tExt,
         yBottom: y0,
         yTop: y1,
-        material: this.mats.facadePlaster,
+        material: options.includeVeranda1966 ? this.mats.interiorWall : this.mats.facadePlaster,
         openings: [
-          { cMin: -5.35, cMax: -4.50, yMin: y0,        yMax: y0 + 2.35, type: 'verandaGardenDoor' },
-          { cMin: -4.50, cMax: -3.15, yMin: y0 + 0.80, yMax: y0 + 2.35, type: 'window2' },
-          { cMin: -2.80, cMax: -0.70, yMin: y0 + 0.80, yMax: y0 + 2.35, type: 'window2' },
+          { cMin: -4.85, cMax: -2.85, yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window3' },
+          { cMin: -2.40, cMax: -0.95, yMin: y0,        yMax: y0 + 2.15, type: 'glazedDoubleDoor' },
         ],
       });
+    }
 
-      // Pionowa rura spustowa na środkowym filarku ściany zachodniej werandy (widoczna na zdjęciu!)
-      const verandaPipe = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.04, y1 - ELEVATIONS.GROUND_LEVEL, 10),
-        this.mats.railingSteel
-      );
-      verandaPipe.position.set(xVeranda - 0.04, (y1 - ELEVATIONS.GROUND_LEVEL) * 0.5, -2.97);
-      group.add(verandaPipe);
+    // WERANDA OGRODOWA (1966) / POWIĘKSZONY SALON Z HS + TARAS DREWNIANY (PRZEBUDOWA) / TARAS 1955
+    if (options.includeVeranda1966) {
+      if (!isReno) {
+        addFloorTile(xVeranda + 0.25, xMainRear, -5.83, -0.25, this.mats.verandaMosaic);
+      }
 
-      // Ściana północna werandy (Z = -6.08 m) z oknem bocznym (bez wiszących w powietrzu drzwi!)
-      this._buildWall(group, {
-        axis: 'X',
-        fixedCoord: zNorth + 0.125,
-        thickness: 0.25,
-        start: xVeranda + 0.25,
-        end: xMainRear,
-        yBottom: y0,
-        yTop: y1,
-        material: this.mats.facadePlaster,
-        openings: [
-          { cMin: -7.55, cMax: -5.95, yMin: y0 + 0.80, yMax: y0 + 2.35, type: 'window2' },
-        ],
-      });
+      if (isReno) {
+        // ZMIANA 11: Monumentalne okno przesuwne HS 432×240 cm (hp 0) w elewacji ogrodowej zachodniej!
+        this._buildWall(group, {
+          axis: 'Z',
+          fixedCoord: xVeranda + 0.125,
+          thickness: 0.25,
+          start: zNorth,
+          end: zSouth,
+          yBottom: y0,
+          yTop: y1,
+          material: this.mats.facadePlaster,
+          openings: [
+            { cMin: -5.20, cMax: -0.88, yMin: y0, yMax: y0 + 2.40, type: 'hsSlidingDoor' },
+          ],
+        });
+
+        // ZMIANA 7: Ściana północna dawnej werandy pełna (ocieplona, bez starego okna – miejsce na ścianę TV wg rysunku!)
+        this._buildWall(group, {
+          axis: 'X',
+          fixedCoord: zNorth + 0.125,
+          thickness: 0.25,
+          start: xVeranda + 0.25,
+          end: xMainRear,
+          yBottom: y0,
+          yTop: y1,
+          material: this._matNew(this.mats.facadePlaster),
+          openings: [],
+        });
+
+        // Nowy DREWNIANY TARAS ogrodowy za drzwiami HS ze schodami do ogrodu!
+        const woodenTerrace = this._buildWoodenGardenTerrace(y0);
+        group.add(woodenTerrace);
+        walkables.push(...woodenTerrace.children);
+
+        // W trybie Diff: duch dawnych ceglanych schodów bocznych
+        this._addDemolishGhost(group, 2.30, 1.40, 1.12, xVeranda - 1.15, 0.70, -4.925, 'StareSchodyWerandy');
+      } else {
+        this._buildWall(group, {
+          axis: 'Z',
+          fixedCoord: xVeranda + 0.125,
+          thickness: 0.25,
+          start: zNorth,
+          end: zSouth,
+          yBottom: y0,
+          yTop: y1,
+          material: this.mats.facadePlaster,
+          openings: [
+            { cMin: -5.35, cMax: -4.50, yMin: y0,        yMax: y0 + 2.35, type: 'verandaGardenDoor' },
+            { cMin: -4.50, cMax: -3.15, yMin: y0 + 0.80, yMax: y0 + 2.35, type: 'window2' },
+            { cMin: -2.80, cMax: -0.70, yMin: y0 + 0.80, yMax: y0 + 2.35, type: 'window2' },
+          ],
+        });
+
+        const verandaPipe = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.04, 0.04, y1 - ELEVATIONS.GROUND_LEVEL, 10),
+          this.mats.railingSteel
+        );
+        verandaPipe.position.set(xVeranda - 0.04, (y1 - ELEVATIONS.GROUND_LEVEL) * 0.5, -2.97);
+        group.add(verandaPipe);
+
+        this._buildWall(group, {
+          axis: 'X',
+          fixedCoord: zNorth + 0.125,
+          thickness: 0.25,
+          start: xVeranda + 0.25,
+          end: xMainRear,
+          yBottom: y0,
+          yTop: y1,
+          material: this.mats.facadePlaster,
+          openings: [
+            { cMin: -7.55, cMax: -5.95, yMin: y0 + 0.80, yMax: y0 + 2.35, type: 'window2' },
+          ],
+        });
+
+        const gardenStairs = this._buildGardenVerandaStairs(y0);
+        group.add(gardenStairs);
+        walkables.push(...gardenStairs.children);
+      }
 
       // Ściana południowa werandy (dylatacyjna, Z = 0.00 m)
       this._buildWall(group, {
@@ -271,189 +387,256 @@ export class BuildingBuilder {
         material: this.mats.facadePlaster,
         openings: [],
       });
-
-      // Schody ogrodowe z werandy (wzdłuż ściany północnej, obłożone klinkierem ze stalową poręczą)
-      const gardenStairs = this._buildGardenVerandaStairs(y0);
-      group.add(gardenStairs);
-      walkables.push(...gardenStairs.children);
     } else {
       // Wariant 1955: Otwarty taras parteru (4.085 × 2.00 m) ze schodkami do ogrodu
       addFloorTile(-7.50, xMainRear, -4.80, -0.38, this.mats.terraceTiles);
     }
 
-    // GANEK WEJŚCIOWY PÓŁNOCNY (Podest + 9 stopni z lastriko + zadaszenie dachówką)
-    const northPorch = this._buildNorthEntrancePorch(y0);
-    group.add(northPorch);
-    walkables.push(...northPorch.children);
-
-    // ŚCIANY WEWNĘTRZNE PARTERU:
-    // 1) Główna ściana poprzeczna nośna (X = -1.08 m, grub. 25 cm) z szerokim przeszklonym portalem do Salonu
-    this._buildWall(group, {
-      axis: 'Z',
-      fixedCoord: -1.08,
-      thickness: tInt,
-      start: zNorth + tExt,
-      end: zSouth - tExt,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.interiorWall,
-      openings: [
-        { cMin: -4.45, cMax: -2.85, yMin: y0, yMax: y0 + 2.18, type: 'salonPortalDoor' },
-      ],
-    });
-
-    // 1b) Centralny Wiatrołap / Ganek wejściowy (1,61 m², głęb. 95 cm × szer. 170 cm wg rzutu 1966 r. i zdjęć):
-    // - Zewnętrzna ścianka frontowa ganku (Z = -6.22 m, X od -0.87 do +0.83 m) z centralnymi drzwiami wejściowymi 110×200 cm (X od -0.57 do +0.53 m),
-    // - Boczne ścianki i szafy wnękowe w wiatrołapie (po lewej X od +0.58 do +0.83 m i po prawej X od -0.87 do -0.62 m, Z od -6.22 do -5.27 m),
-    // - Wewnętrzna ścianka wiatrołapu zamykająca korytarz od północy (Z = -5.27 m, X od -1.08 do +1.05 m)
-    //   z centralnie umieszczonymi półtoraskrzydłowymi przeszklonymi drzwiami 120×200 cm (X od -0.62 do +0.58 m)!
-    this._buildWall(group, {
-      axis: 'X',
-      fixedCoord: -6.22,
-      thickness: 0.16,
-      start: -0.87,
-      end: 0.83,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.facadePlaster,
-      openings: [
-        { cMin: -0.57, cMax: 0.53, yMin: y0, yMax: y0 + 2.10, type: 'entryDoor' },
-      ],
-    });
-
-    // Boczne ścianki zagłębienia ganku i jasne drewniane szafy wnękowe po obu stronach wiatrołapu (jak na zdjęciu nr 4!)
-    for (const xSide of [-0.745, 0.705]) {
-      const closetBox = new THREE.Mesh(
-        new THREE.BoxGeometry(0.25, y1 - y0, 0.95),
-        this.mats.oakParquet
-      );
-      closetBox.position.set(xSide, (y0 + y1) * 0.5, -5.745);
-      closetBox.castShadow = true;
-      closetBox.receiveShadow = true;
-      closetBox.userData.isWallCollider = true;
-      group.add(closetBox);
+    // GANEK WEJŚCIOWY PÓŁNOCNY / ZMIANA 8 & 10: PRZEBUDOWANY WIATROŁAP + NOWE SCHODY ZEWNĘTRZNE
+    if (isReno) {
+      const renoPorch = this._buildRenovatedVestibuleAndStairs(y0, y1);
+      group.add(renoPorch);
+      walkables.push(...renoPorch.children);
+    } else {
+      const northPorch = this._buildNorthEntrancePorch(y0);
+      group.add(northPorch);
+      walkables.push(...northPorch.children);
     }
 
-    // Wewnętrzna ściana oddzielająca Wiatrołap od Korytarza (Z = -5.27 m, na całej szerokości korytarza X od -1.08 do +1.05 m)
-    // Centralne drzwi półtoraskrzydłowe 120×200 cm (X od -0.62 do +0.58 m, oś X = -0.02 m)
-    this._buildWall(group, {
-      axis: 'X',
-      fixedCoord: -5.27,
-      thickness: tPart,
-      start: -1.08,
-      end: 1.05,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [
-        { cMin: -0.62, cMax: 0.58, yMin: y0, yMax: y0 + 2.05, type: 'vestibuleInnerDoor' },
-      ],
-    });
+    // ŚCIANY WEWNĘTRZNE PARTERU:
+    if (isReno) {
+      // 1) Główna ściana poprzeczna nośna (X = -1.08 m) z szerokim otwartym portalem do powiększonego Salonu
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: -1.08,
+        thickness: tInt,
+        start: zNorth + tExt,
+        end: zSouth - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.interiorWall,
+        openings: [
+          { cMin: -4.95, cMax: -2.85, yMin: y0, yMax: y0 + 2.30, type: 'openArch' },
+        ],
+      });
 
-    // 2) Ściana między Pokojem frontowym (12,52 m²) a Korytarzem (X = +1.05 m, Z od -5.70 do -2.45 m)
-    // Zgodnie z rzutem inwentaryzacji 1966 r. (280 cm) oraz zdjęciem z wnętrza:
-    // Ściana ta jest PEŁNA (bez otworu drzwiowego!), wykończona boazerią i grzejnikiem,
-    // natomiast wejście do pokoju (0,80×2,00 m) znajduje się w ścianie poprzecznej Z = -2.45 m z wnęki "L"!
-    this._buildWall(group, {
-      axis: 'Z',
-      fixedCoord: 1.05,
-      thickness: tPart,
-      start: zNorth + tExt,
-      end: -2.45,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [],
-    });
+      // 2) ZMIANA 8: Wewnętrzna ściana nowego wiatrołapu (Z = -5.20 m, X: -0.45..+1.50) z drzwiami 80×206 do holu
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -5.20,
+        thickness: tPart,
+        start: -0.45,
+        end: 1.50,
+        yBottom: y0,
+        yTop: y1,
+        material: this._matNew(this.mats.gkDrywall),
+        openings: [
+          { cMin: 0.45, cMax: 1.25, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
+        ],
+      });
+      // Ścianki boczne wewnętrznej części wiatrołapu (X = -0.45 i X = +1.50, Z: -5.70..-5.20)
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: -0.45,
+        thickness: tPart,
+        start: -5.70,
+        end: -5.20,
+        yBottom: y0,
+        yTop: y1,
+        material: this._matNew(this.mats.gkDrywall),
+        openings: [],
+      });
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 1.50,
+        thickness: tPart,
+        start: -5.70,
+        end: -5.20,
+        yBottom: y0,
+        yTop: y1,
+        material: this._matNew(this.mats.gkDrywall),
+        openings: [],
+      });
 
-    // 3) Ściana poprzeczna na Z = -2.45 m (X od +1.05 do +5.12 m):
-    // - W odcinku wnęki rozdzielczej korytarza (X od +1.05 do +1.95 m): mieści DRZWI DO POKOJU (12,52 m²) 0,80×2,00 m!
-    // - W odcinku między Kuchnią (5,96 m²) a Pokojem (X od +1.95 do +5.12 m, dł. 313 cm): PEŁNA ŚCIANA bez drzwi!
-    this._buildWall(group, {
-      axis: 'X',
-      fixedCoord: -2.45,
-      thickness: tPart,
-      start: 1.05,
-      end: xFront - tExt,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [
-        { cMin: 1.10, cMax: 1.90, yMin: y0, yMax: y0 + 2.02, type: 'interiorDoor' },
-      ],
-    });
+      // 3) ZMIANA 9 & 12: Kompaktowa zabudowa klatki schodowej (drzwi 80×206 zejścia do piwnicy, reszta otwarta na kuchnię i jadalnię!)
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -1.35,
+        thickness: 0.12,
+        start: 0.02,
+        end: 1.08,
+        yBottom: y0,
+        yTop: y1,
+        material: this._matNew(this.mats.gkDrywall),
+        openings: [
+          { cMin: 0.16, cMax: 0.96, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
+        ],
+      });
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 1.08,
+        thickness: 0.12,
+        start: -1.35,
+        end: zSouth - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this._matNew(this.mats.gkDrywall),
+        openings: [],
+      });
 
-    // 4) Ścianka wschodnia wnęki "L" korytarza z DRZWIAMI DO KUCHNI (5,96 m²) 0,80×2,00 m
-    //    (X = +1.95 m, Z od -2.45 do -1.35 m, szer. wnęki 110 cm wg rzutu 1966 r.)
-    //    Patrząc ze schodów w prawo (na wschód), wchodzi się prosto przez te drzwi do kuchni (jak na zdjęciu!)
-    this._buildWall(group, {
-      axis: 'Z',
-      fixedCoord: 1.95,
-      thickness: tPart,
-      start: -2.45,
-      end: -1.35,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [
-        { cMin: -2.30, cMax: -1.50, yMin: y0, yMax: y0 + 2.02, type: 'interiorDoor' },
-      ],
-    });
+      // W trybie Diff: czerwone duchy wyburzonych ścianek działowych (kuchnia, pokój frontowy, stare WC) – ZMIANA 9!
+      this._addDemolishGhost(group, 0.12, y1 - y0, 3.25, 1.05, (y0 + y1) * 0.5, -4.075, 'SciankaPokojuFront_Z9');
+      this._addDemolishGhost(group, 4.07, y1 - y0, 0.12, 3.08, (y0 + y1) * 0.5, -2.45, 'SciankaKuchniaPokoj_Z9');
+      this._addDemolishGhost(group, 0.12, y1 - y0, 1.10, 1.95, (y0 + y1) * 0.5, -1.90, 'SciankaDrzwiKuchni_Z9');
+      this._addDemolishGhost(group, 0.12, y1 - y0, 0.97, 2.22, (y0 + y1) * 0.5, -0.865, 'SciankaWCParter_Z9');
+      this._addDemolishGhost(group, 1.20, y1 - y0, 0.10, 1.62, (y0 + y1) * 0.5, -1.35, 'FrontWCParter_Z9');
 
-    // 5) Ścianka północna pod zabiegiem schodów i przed WC (Z = -1.35 m, X od +0.02 do +2.22 m):
-    // - W części pod schodami (X od +0.02 do +1.02 m): drzwi zejścia do piwnicy 0,80×2,00 m (cMin: 0.14, cMax: 0.90),
-    // - W części WC (X od +1.02 do +2.22 m, szer. 120 cm wg rzutu 1966 r.): drzwi do WC 0,60×2,00 m (cMin: 1.15, cMax: 1.75)!
-    this._buildWall(group, {
-      axis: 'X',
-      fixedCoord: -1.35,
-      thickness: 0.10,
-      start: 0.02,
-      end: 2.22,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.interiorWall,
-      openings: [
-        { cMin: 0.14, cMax: 0.90, yMin: y0, yMax: y0 + 2.02, type: 'interiorDoor' },
-        { cMin: 1.15, cMax: 1.75, yMin: y0, yMax: y0 + 2.02, type: 'interiorDoor' },
-      ],
-    });
+      // 4) Nowoczesne wyposażenie parteru (narożnik salonowy, ściana TV, otwarta kuchnia + jadalnia)
+      this._buildRenovatedGroundInteriors(interiorsGroup, y0);
+    } else {
+      // STAN ISTNIEJĄCY (1966 / 1955)
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: -1.08,
+        thickness: tInt,
+        start: zNorth + tExt,
+        end: zSouth - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.interiorWall,
+        openings: [
+          { cMin: -4.45, cMax: -2.85, yMin: y0, yMax: y0 + 2.18, type: 'salonPortalDoor' },
+        ],
+      });
 
-    // 6) Ścianka wschodnia WC oddzielająca WC (0,99 m², 120×97 cm) od Kuchni (5,96 m²)
-    //    (X = +2.22 m, Z od -1.35 do -0.38 m – tworzy charakterystyczny uskok 120×160 cm w kuchni na rzucie 1966!)
-    this._buildWall(group, {
-      axis: 'Z',
-      fixedCoord: 2.22,
-      thickness: tPart,
-      start: -1.35,
-      end: zSouth - tExt,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [],
-    });
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -6.22,
+        thickness: 0.16,
+        start: -0.87,
+        end: 0.83,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.facadePlaster,
+        openings: [
+          { cMin: -0.57, cMax: 0.53, yMin: y0, yMax: y0 + 2.10, type: 'entryDoor' },
+        ],
+      });
 
-    // 6b) Ścianka zachodnia WC oddzielająca WC od zabiegu schodów dębowych (X = +1.02 m, Z od -1.35 do -0.38 m)
-    //     Kończy się na Z = -1.35 m, dzięki czemu wnęka korytarza (Z od -2.45 do -1.35 m) jest w pełni otwarta!
-    this._buildWall(group, {
-      axis: 'Z',
-      fixedCoord: 1.02,
-      thickness: tPart,
-      start: -1.35,
-      end: zSouth - tExt,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [],
-    });
+      for (const xSide of [-0.745, 0.705]) {
+        const closetBox = new THREE.Mesh(
+          new THREE.BoxGeometry(0.25, y1 - y0, 0.95),
+          this.mats.oakParquet
+        );
+        closetBox.position.set(xSide, (y0 + y1) * 0.5, -5.745);
+        closetBox.castShadow = true;
+        closetBox.receiveShadow = true;
+        closetBox.userData.isWallCollider = true;
+        group.add(closetBox);
+      }
 
-    // 7) Pionowa boazeria drewniana w korytarzu oraz meble historyczne parteru
-    this._buildGroundFloorInteriors(interiorsGroup, y0, options);
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -5.27,
+        thickness: tPart,
+        start: -1.08,
+        end: 1.05,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [
+          { cMin: -0.62, cMax: 0.58, yMin: y0, yMax: y0 + 2.05, type: 'vestibuleInnerDoor' },
+        ],
+      });
+
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 1.05,
+        thickness: tPart,
+        start: zNorth + tExt,
+        end: -2.45,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [],
+      });
+
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -2.45,
+        thickness: tPart,
+        start: 1.05,
+        end: xFront - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [
+          { cMin: 1.10, cMax: 1.90, yMin: y0, yMax: y0 + 2.02, type: 'interiorDoor' },
+        ],
+      });
+
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 1.95,
+        thickness: tPart,
+        start: -2.45,
+        end: -1.35,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [
+          { cMin: -2.30, cMax: -1.50, yMin: y0, yMax: y0 + 2.02, type: 'interiorDoor' },
+        ],
+      });
+
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -1.35,
+        thickness: 0.10,
+        start: 0.02,
+        end: 2.22,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.interiorWall,
+        openings: [
+          { cMin: 0.14, cMax: 0.90, yMin: y0, yMax: y0 + 2.02, type: 'interiorDoor' },
+          { cMin: 1.15, cMax: 1.75, yMin: y0, yMax: y0 + 2.02, type: 'interiorDoor' },
+        ],
+      });
+
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 2.22,
+        thickness: tPart,
+        start: -1.35,
+        end: zSouth - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [],
+      });
+
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 1.02,
+        thickness: tPart,
+        start: -1.35,
+        end: zSouth - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [],
+      });
+
+      this._buildGroundFloorInteriors(interiorsGroup, y0, options);
+    }
   }
 
   // ==========================================================================
   // I PIĘTRO (PIĘTRO 1: Y = +4.70 m .. +7.28 m) + TARAS + GZYMS
   // ==========================================================================
   _buildFirstFloor(group, interiorsGroup, walkables, options) {
+    const isReno = Boolean(options.isRenovation);
     const y0 = ELEVATIONS.FIRST_FLOOR;   // +4.70 m
     const y1 = ELEVATIONS.FIRST_CEILING; // +7.28 m
     const tExt = WALL_THICKNESS.EXT_MAIN;
@@ -476,39 +659,34 @@ export class BuildingBuilder {
       walkables.push(mesh);
     };
 
-    // Posadzki I piętra (dokładnie wg Rzutu 1-ego Piętra 1966 r. – bez luk i bez nakładania):
-    // 1. Sypialnia Główna Zachodnia (25,58 m²):
-    //    - główny trakt zachodni (szer. 400 cm: X od -5.15 do -1.03 m, Z od -5.70 do -0.38 m),
-    //    - poszerzenie północno-wschodnie do 513 cm (50 cm przejścia + 63 cm szafy wnękowej: X od -1.03 do +0.02 m, Z od -5.70 do -3.085 m).
-    addFloorTile(-5.15, -1.03, -5.70, -0.38, this.mats.oakParquet);
-    addFloorTile(-1.03, 0.02, -5.70, -3.085, this.mats.oakParquet);
-
-    // 2. Sypialnia Wschodnia (16,58 m²):
-    //    - szerokość od północy 507 cm (287 cm + 220 cm: X od +0.02 do +5.12 m, Z od -5.70 do -3.085 m),
-    //    - trakt wschodni za łazienką (szer. 287 cm: X od +2.14 do +5.12 m, Z od -3.085 do -2.29 m),
-    //    - strefa wejściowa za drzwiami z korytarza (X od +1.03 do +2.14 m, Z od -3.085 do -2.99 m).
-    addFloorTile(0.02, 5.12, -5.70, -3.085, this.mats.oakParquet);
-    addFloorTile(2.14, 5.12, -3.085, -2.29, this.mats.oakParquet);
-    addFloorTile(1.03, 2.14, -3.085, -2.99, this.mats.oakParquet);
-
-    // 3. Korytarz I piętra (3,76 m², dł. całkowita 310 cm wg inwentaryzacji 1966 r.):
-    //    - wnęka wschodnia (dł. 160 cm: X od +1.03 do +2.14 m, Z od -2.99 do -1.27 m) między drzwiami WC (Z = -1.27),
-    //      drzwiami Łazienki (X = +2.14) i drzwiami Sypialni Wschodniej (Z = -2.99),
-    //    - część centralna przed wyjściem schodów z parteru (głęb. 128 cm, szer. 110 cm: X od +0.02 do +1.03 m, Z od -3.085 do -1.73 m),
-    //    - pas pod niską ścianką policzkową (X od +0.98 do +1.03 m, Z od -1.73 do -1.27 m),
-    //    - przejście zachodnie (szer. 73/80 cm: X od -1.03 do +0.02 m, Z od -3.085 do -2.19 m) przed pierwszym stopniem
-    //      schodów strychowych (183 cm od ściany płd.), prowadzące do drzwi Sypialni Głównej!
-    addFloorTile(1.03, 2.14, -2.99, -1.27, this.mats.oakParquet);
-    addFloorTile(0.02, 1.03, -3.085, -1.73, this.mats.oakParquet);
-    addFloorTile(0.98, 1.03, -1.73, -1.27, this.mats.oakParquet);
-    addFloorTile(-1.03, 0.02, -3.085, -2.19, this.mats.oakParquet);
-
-    // 4. Toaleta / WC I piętra (0,80 m², 107×83 cm w świetle: X od +1.03 do +2.22 m, Z od -1.27 do -0.38 m)
-    addFloorTile(1.03, 2.22, -1.27, -0.38, this.mats.terrazzo);
-
-    // 5. Łazienka (5,06 m², 290×185 cm z uskokiem WC: X od +2.14 do +5.12 m, Z od -2.29 do -0.38 m)
-    addFloorTile(2.14, 2.22, -2.29, -1.27, this.mats.verandaMosaic);
-    addFloorTile(2.22, 5.12, -2.29, -0.38, this.mats.verandaMosaic);
+    if (isReno) {
+      // Posadzki I piętra po przebudowie (dokładnie wg rzutu wykonawczego I piętra):
+      // 1. Pełnoszerokościowa Sypialnia Główna Zachodnia (X: -5.15..-1.03, Z: -5.70..-0.38)
+      addFloorTile(-5.15, -1.03, -5.70, -0.38, this.mats.oakParquet);
+      // 2. Garderoba en-suite (X: -1.03..+0.95, Z: -5.70..-4.02) + Sypialnia Wschodnia (L-układ)
+      addFloorTile(-1.03, 5.12, -5.70, -4.02, this.mats.oakParquet);
+      addFloorTile(1.95, 5.12, -4.02, -2.25, this.mats.oakParquet);
+      // 3. Korytarz 120 cm (X: -1.03..+1.95, Z: -4.02..-2.78) + poszerzenie przed drzwiami łazienki i sypialni (X: +1.03..+1.95, Z: -2.78..-2.25)
+      addFloorTile(-1.03, 1.95, -4.02, -2.78, this.mats.oakParquet);
+      addFloorTile(1.03, 1.95, -2.78, -2.25, this.mats.oakParquet);
+      // Podest przy wyjściu ze schodów (X: +0.02..+1.03, Z: -2.78..-1.73)
+      addFloorTile(0.02, 1.03, -2.78, -1.73, this.mats.oakParquet);
+      // 4. Powiększona Łazienka I piętra (X: +1.03..+5.12, Z: -2.25..-0.38)
+      addFloorTile(1.03, 5.12, -2.25, -0.38, this._matNew(this.mats.verandaMosaic));
+    } else {
+      addFloorTile(-5.15, -1.03, -5.70, -0.38, this.mats.oakParquet);
+      addFloorTile(-1.03, 0.02, -5.70, -3.085, this.mats.oakParquet);
+      addFloorTile(0.02, 5.12, -5.70, -3.085, this.mats.oakParquet);
+      addFloorTile(2.14, 5.12, -3.085, -2.29, this.mats.oakParquet);
+      addFloorTile(1.03, 2.14, -3.085, -2.99, this.mats.oakParquet);
+      addFloorTile(1.03, 2.14, -2.99, -1.27, this.mats.oakParquet);
+      addFloorTile(0.02, 1.03, -3.085, -1.73, this.mats.oakParquet);
+      addFloorTile(0.98, 1.03, -1.73, -1.27, this.mats.oakParquet);
+      addFloorTile(-1.03, 0.02, -3.085, -2.19, this.mats.oakParquet);
+      addFloorTile(1.03, 2.22, -1.27, -0.38, this.mats.terrazzo);
+      addFloorTile(2.14, 2.22, -2.29, -1.27, this.mats.verandaMosaic);
+      addFloorTile(2.22, 5.12, -2.29, -0.38, this.mats.verandaMosaic);
+    }
 
     // Płyta i balustrada TARASU OGRODOWEGO nad werandą (15,9 m²)
     if (options.includeVeranda1966) {
@@ -517,7 +695,7 @@ export class BuildingBuilder {
     }
 
     // Ściana zewnętrzna WSCHODNIA I piętra (od ulicy frontowej)
-    // Okno łazienki (90×155 cm) i okno sypialni wschodniej (155×155 cm)
+    // UWAGA KONSERWATORSKA: Okna frontowe od ulicy (155×155 oraz 90×155 cm) ZACHOWANE BEZ ZMIAN!
     this._buildWall(group, {
       axis: 'Z',
       fixedCoord: xFront - tExt * 0.5,
@@ -534,7 +712,6 @@ export class BuildingBuilder {
     });
 
     // Ściana zewnętrzna PÓŁNOCNA I piętra (od wejścia)
-    // Dwa symetryczne okna sypialni (150×155 cm) jak na rysunku Elewacji Północnej 1966 str. 8
     this._buildWall(group, {
       axis: 'X',
       fixedCoord: zNorth + tExt * 0.5,
@@ -564,7 +741,6 @@ export class BuildingBuilder {
     });
 
     // Ściana ZACHODNIA I piętra (od ogrodu / tarasu, X = -5.50 m)
-    // Portfenetr balkonowy dwuskrzydłowy 150×205 cm (z nadprożem 2 × I NP 14 wg str. 8 obl. 1955)
     this._buildWall(group, {
       axis: 'Z',
       fixedCoord: xMainRear + tExt * 0.5,
@@ -579,162 +755,258 @@ export class BuildingBuilder {
       ],
     });
 
-    // ŚCIANY WEWNĘTRZNE I PIĘTRA (wg Rzutu 1-ego Piętra 1966 r. – pełne światło ościeży):
-    // 1) Ściana zachodnia klatki i korytarza (X = -1.03 m, gr. 18 cm: lico zach. -1.12 [400 cm], wsch. -0.94)
-    this._buildWall(group, {
-      axis: 'Z',
-      fixedCoord: -1.03,
-      thickness: 0.18,
-      start: -3.16,
-      end: zSouth - tExt,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.interiorWall,
-      openings: [
-        { cMin: -3.042, cMax: -2.178, yMin: y0, yMax: y0 + 2.04, type: 'interiorDoor' },
-      ],
-    });
+    // ŚCIANY WEWNĘTRZNE I PIĘTRA
+    if (isReno) {
+      const partMat = this._matNew(this.mats.gkDrywall);
 
-    // 2) Pełna ściana północna korytarza (Z = -3.085 m, gr. 15 cm, lico płd. -3.01 m = 128 cm od schodów, dł. 110 cm)
-    this._buildWall(group, {
-      axis: 'X',
-      fixedCoord: -3.085,
-      thickness: 0.15,
-      start: -0.94,
-      end: 1.18,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [],
-    });
+      // 1) Główna ściana poprzeczna na X = -1.03 m (oddzielająca pełnoszerokościową Sypialnię Główną od klatki, korytarza i garderoby):
+      //    - przy klatce (Z: -2.78..-0.38): pełna,
+      //    - w korytarzu 120 cm (Z: -4.02..-2.78): drzwi 80×206 PR do Sypialni Głównej,
+      //    - w garderobie (Z: -5.70..-4.02): drzwi 80×206 PR z Sypialni Głównej do prywatnej Garderoby!
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: -1.03,
+        thickness: 0.18,
+        start: zNorth + tExt,
+        end: zSouth - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.interiorWall,
+        openings: [
+          { cMin: -5.25, cMax: -4.45, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
+          { cMin: -3.75, cMax: -2.95, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
+        ],
+      });
 
-    // 3) Ściana działowa między sypialniami (X = +0.02 m, Z od -5.70 do -3.16 m: 513 cm zach. / 507 cm wsch.)
-    this._buildWall(group, {
-      axis: 'Z',
-      fixedCoord: 0.02,
-      thickness: tPart,
-      start: zNorth + tExt,
-      end: -3.16,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [],
-    });
+      // 2) Ściana podłużna północna korytarza (Z = -4.02 m, X: -1.03..+1.95 m) — oddziela korytarz (120 cm) od Garderoby i wnęki Sypialni Wschodniej
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -4.02,
+        thickness: tPart,
+        start: -1.03,
+        end: 1.95,
+        yBottom: y0,
+        yTop: y1,
+        material: partMat,
+        openings: [],
+      });
 
-    // 4) Ścianka z drzwiami Sypialni Wschodniej 0,80×2,00 m (Z = -2.99 m, lico płd. -2.93 m = 160 cm wnęki)
-    this._buildWall(group, {
-      axis: 'X',
-      fixedCoord: -2.99,
-      thickness: tPart,
-      start: 1.12,
-      end: 2.14,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [
-        { cMin: 1.148, cMax: 2.012, yMin: y0, yMax: y0 + 2.04, type: 'interiorDoor' },
-      ],
-    });
+      // 3) Ściana wschodnia Garderoby (X = +0.95 m, Z: -5.70..-4.02 m) — oddziela Garderobę od Sypialni Wschodniej
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 0.95,
+        thickness: tPart,
+        start: zNorth + tExt,
+        end: -4.02,
+        yBottom: y0,
+        yTop: y1,
+        material: partMat,
+        openings: [],
+      });
 
-    // 5) Ścianka wschodnia korytarza z drzwiami Łazienki 0,70×2,00 m (X = +2.14 m, dł. korytarza 310 cm)
-    this._buildWall(group, {
-      axis: 'Z',
-      fixedCoord: 2.14,
-      thickness: tPart,
-      start: -3.05,
-      end: -1.27,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [
-        { cMin: -2.162, cMax: -1.398, yMin: y0, yMax: y0 + 2.04, type: 'interiorDoor' },
-      ],
-    });
+      // 4) Ściana wschodnia korytarza z drzwiami 80×206 PR do Sypialni Wschodniej (X = +1.95 m, Z: -4.02..-2.25 m)
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 1.95,
+        thickness: tPart,
+        start: -4.02,
+        end: -2.25,
+        yBottom: y0,
+        yTop: y1,
+        material: partMat,
+        openings: [
+          { cMin: -3.45, cMax: -2.65, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
+        ],
+      });
 
-    // 6) Pełna ściana między Łazienką (5,06 m², 290×185 cm) a Sypialnią Wschodnią (Z = -2.29 m, lico płd. -2.23 m)
-    this._buildWall(group, {
-      axis: 'X',
-      fixedCoord: -2.29,
-      thickness: tPart,
-      start: 2.20,
-      end: xFront - tExt,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [],
-    });
+      // 5) Ściana wschodnia klatki schodowej / zachodnia powiększonej Łazienki (X = +1.03 m, Z: -2.25..-0.38 m)
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 1.03,
+        thickness: tPart,
+        start: -2.25,
+        end: zSouth - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: partMat,
+        openings: [],
+      });
 
-    // 7) Ścianka frontowa WC I piętra (Z = -1.27 m, głęb. WC 83 cm, lico płn. -1.33 m, X od +0.98 do +2.28 m)
-    this._buildWall(group, {
-      axis: 'X',
-      fixedCoord: -1.27,
-      thickness: tPart,
-      start: 0.98,
-      end: 2.28,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.interiorWall,
-      openings: [
-        { cMin: 1.098, cMax: 1.802, yMin: y0, yMax: y0 + 2.04, type: 'interiorDoor' },
-      ],
-    });
+      // 6) Ściana północna powiększonej Łazienki (Z = -2.25 m, X: +1.03..+5.12 m):
+      //    - na odcinku korytarza (X: +1.03..+1.95): drzwi 80×206 PR otwierane do wnętrza Łazienki,
+      //    - na odcinku między Łazienką a Sypialnią Wschodnią (X: +1.95..+5.12): pełna ściana!
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -2.25,
+        thickness: tPart,
+        start: 1.03,
+        end: xFront - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: partMat,
+        openings: [
+          { cMin: 1.12, cMax: 1.92, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
+        ],
+      });
 
-    // 8) Ścianka wschodnia WC (0,80 m², 107×83 cm: X = +2.22 m, w pionie ściany WC parteru)
-    this._buildWall(group, {
-      axis: 'Z',
-      fixedCoord: 2.22,
-      thickness: tPart,
-      start: -1.33,
-      end: zSouth - tExt,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [],
-    });
+      // W trybie Diff: czerwone duchy usuniętego osobnego WC i starych ścianek działowych I piętra
+      this._addDemolishGhost(group, 0.12, y1 - y0, 0.95, 2.22, (y0 + y1) * 0.5, -0.855, 'StareWCPietro_Z13');
+      this._addDemolishGhost(group, 1.30, y1 - y0, 0.12, 1.63, (y0 + y1) * 0.5, -1.27, 'FrontWCPietro_Z13');
+      this._addDemolishGhost(group, 0.12, y1 - y0, 1.78, 2.14, (y0 + y1) * 0.5, -2.16, 'StaraScianaLazienki_Z13');
+      this._addDemolishGhost(group, 0.12, y1 - y0, 2.54, 0.02, (y0 + y1) * 0.5, -4.43, 'StaraScianaSypialni_Z13');
+      this._addDemolishGhost(group, 2.12, y1 - y0, 0.15, 0.12, (y0 + y1) * 0.5, -3.085, 'StaraScianaKorytarza_Z13');
 
-    // 9) Ścianka zachodnia WC przy zabiegu schodów (X = +1.03 m, gr. 10 cm, Z od -1.33 do -0.38 m)
-    this._buildWall(group, {
-      axis: 'Z',
-      fixedCoord: 1.03,
-      thickness: 0.10,
-      start: -1.33,
-      end: zSouth - tExt,
-      yBottom: y0,
-      yTop: y1,
-      material: this.mats.partitionWall,
-      openings: [],
-    });
+      this._buildRenovatedFirstFloorInteriors(interiorsGroup, y0, options);
+    } else {
+      // STAN ISTNIEJĄCY I PIĘTRA (1966)
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: -1.03,
+        thickness: 0.18,
+        start: -3.16,
+        end: zSouth - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.interiorWall,
+        openings: [
+          { cMin: -3.042, cMax: -2.178, yMin: y0, yMax: y0 + 2.04, type: 'interiorDoor' },
+        ],
+      });
 
-    // Niska ścianka policzkowa przy 2 górnych stopniach schodów (X = +1.02 m, Z od -1.73 do -1.33 m – 120 cm otwartego przejścia!)
-    const stairCurbWall = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.96, 0.40),
-      this.mats.wainscotingWood
-    );
-    stairCurbWall.position.set(1.02, y0 + 0.48, -1.53);
-    stairCurbWall.userData.isWallCollider = true;
-    group.add(stairCurbWall);
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -3.085,
+        thickness: 0.15,
+        start: -0.94,
+        end: 1.18,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [],
+      });
 
-    // 5) Klasyczny profilowany GZYMS PODOKAPOWY CIĄGNIONY (Cornice) + rynny i rury spustowe
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 0.02,
+        thickness: tPart,
+        start: zNorth + tExt,
+        end: -3.16,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [],
+      });
+
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -2.99,
+        thickness: tPart,
+        start: 1.12,
+        end: 2.14,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [
+          { cMin: 1.148, cMax: 2.012, yMin: y0, yMax: y0 + 2.04, type: 'interiorDoor' },
+        ],
+      });
+
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 2.14,
+        thickness: tPart,
+        start: -3.05,
+        end: -1.27,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [
+          { cMin: -2.162, cMax: -1.398, yMin: y0, yMax: y0 + 2.04, type: 'interiorDoor' },
+        ],
+      });
+
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -2.29,
+        thickness: tPart,
+        start: 2.20,
+        end: xFront - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [],
+      });
+
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -1.27,
+        thickness: tPart,
+        start: 0.98,
+        end: 2.28,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.interiorWall,
+        openings: [
+          { cMin: 1.098, cMax: 1.802, yMin: y0, yMax: y0 + 2.04, type: 'interiorDoor' },
+        ],
+      });
+
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 2.22,
+        thickness: tPart,
+        start: -1.33,
+        end: zSouth - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [],
+      });
+
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 1.03,
+        thickness: 0.10,
+        start: -1.33,
+        end: zSouth - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this.mats.partitionWall,
+        openings: [],
+      });
+
+      const stairCurbWall = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.96, 0.40),
+        this.mats.wainscotingWood
+      );
+      stairCurbWall.position.set(1.02, y0 + 0.48, -1.53);
+      stairCurbWall.userData.isWallCollider = true;
+      group.add(stairCurbWall);
+
+      this._buildFirstFloorInteriors(interiorsGroup, y0, options);
+    }
+
+    // Klasyczny profilowany GZYMS PODOKAPOWY CIĄGNIONY (Cornice) + rynny i rury spustowe
     this._buildCrownCorniceAndGutters(group, xFront, xMainRear, zNorth, zSouth, ELEVATIONS.ATTIC_FLOOR);
-
-    // 6) Wyposażenie I piętra (wanna w łazience, łóżka w sypialniach, biały zestaw żeliwny na tarasie)
-    this._buildFirstFloorInteriors(interiorsGroup, y0, options);
   }
 
   // ==========================================================================
   // PODDASZE / STRYCH (PIĘTRO 2: Y = +7.55 m)
   // ==========================================================================
-  _buildAtticFloorAndPartitions(group, walkables) {
+  _buildAtticFloorAndPartitions(group, walkables, options = {}, interiorsGroup = null) {
+    const isReno = Boolean(options.isRenovation);
     const y0 = ELEVATIONS.ATTIC_FLOOR; // +7.55 m
     const xFront = BUILDING_DIMS.X_FRONT_FACE - 0.38;
     const xRear = BUILDING_DIMS.X_MAIN_REAR_FACE + 0.38;
     const zNorth = BUILDING_DIMS.Z_NORTH_FACE + 0.38;
     const zSouth = -0.38;
 
-    // Posadzka sosnowa poddasza (z wycięciem otworu na schody strychowe)
-    const addPineFloor = (x1, x2, z1, z2) => {
+    const floorMat = isReno ? this._matNew(this.mats.modernOakFloor) : this.mats.atticPineFloor;
+
+    // Posadzka poddasza (z wycięciem otworu na schody strychowe)
+    const addPineFloor = (x1, x2, z1, z2, mat = floorMat) => {
       const geo = new THREE.BoxGeometry(Math.abs(x2 - x1), 0.04, Math.abs(z2 - z1));
-      const mesh = new THREE.Mesh(geo, this.mats.atticPineFloor);
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set((x1 + x2) * 0.5, y0 + 0.02, (z1 + z2) * 0.5);
       mesh.receiveShadow = true;
       mesh.userData.isFloorSlab = true;
@@ -742,13 +1014,20 @@ export class BuildingBuilder {
       walkables.push(mesh);
     };
 
-    // Część wschodnia, północna i zachodnia wokół klatki schodowej (wyjście ze schodów strychowych na Z = -1.77 m – zero luki!)
-    addPineFloor(1.02, xFront, zNorth, zSouth);
-    addPineFloor(xRear, 1.02, zNorth, -2.19);
-    addPineFloor(0.02, 1.02, -2.19, -1.77);
-    addPineFloor(xRear, -0.94, -2.19, zSouth);
+    if (isReno) {
+      addPineFloor(1.02, xFront, zNorth, -2.25, floorMat);
+      addPineFloor(1.02, xFront, -2.25, zSouth, this._matNew(this.mats.verandaMosaic)); // Łazienka na poddaszu
+      addPineFloor(xRear, 1.02, zNorth, -2.19, floorMat);
+      addPineFloor(0.02, 1.02, -2.19, -1.77, floorMat);
+      addPineFloor(xRear, -0.94, -2.19, zSouth, floorMat);
+    } else {
+      addPineFloor(1.02, xFront, zNorth, zSouth);
+      addPineFloor(xRear, 1.02, zNorth, -2.19);
+      addPineFloor(0.02, 1.02, -2.19, -1.77);
+      addPineFloor(xRear, -0.94, -2.19, zSouth);
+    }
 
-    // Drewniana balustrada ochronna wokół otworu schodowego na poddaszu (chroni przed wpadnięciem do klatki schodowej)
+    // Drewniana balustrada ochronna wokół otworu schodowego na poddaszu
     const addAtticStairRail = (x1, z1, x2, z2) => {
       const lenX = Math.abs(x2 - x1);
       const lenZ = Math.abs(z2 - z1);
@@ -756,14 +1035,14 @@ export class BuildingBuilder {
       const railH = 0.92;
       const topBar = new THREE.Mesh(
         new THREE.BoxGeometry(isX ? lenX : 0.06, 0.06, isX ? 0.06 : lenZ),
-        this.mats.oakStairs
+        isReno ? this._matNew(this.mats.hsFrameDark, true) : this.mats.oakStairs
       );
       topBar.position.set((x1 + x2) * 0.5, y0 + railH, (z1 + z2) * 0.5);
       group.add(topBar);
 
-      const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, railH, 0.07), this.mats.oakStairs);
+      const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, railH, 0.07), isReno ? this.mats.hsFrameDark : this.mats.oakStairs);
       post1.position.set(x1, y0 + railH * 0.5, z1);
-      const post2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, railH, 0.07), this.mats.oakStairs);
+      const post2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, railH, 0.07), isReno ? this.mats.hsFrameDark : this.mats.oakStairs);
       post2.position.set(x2, y0 + railH * 0.5, z2);
       group.add(post1, post2);
 
@@ -775,19 +1054,19 @@ export class BuildingBuilder {
       col.userData.isObstacleCollider = true;
       group.add(col);
     };
-    // Zachodnia, północno-zachodnia i wschodnia krawędź otworu schodowego (wyjście ze schodów na X in [0.02, 1.02], Z = -1.77 otwarte!)
     addAtticStairRail(-0.94, -2.19, -0.94, -0.38);
     addAtticStairRail(-0.94, -2.19, 0.02, -2.19);
     addAtticStairRail(1.02, -1.77, 1.02, -0.38);
 
-    // Ścianka kolankowa obwodowa (wys. 0.45 m pod murłatę)
-    const kneeH = 0.32;
+    // Ścianka kolankowa obwodowa (zawsze poniżej połaci dachu — ok. 28 cm przy licu zewnętrznym!)
+    const kneeH = isReno ? 0.28 : 0.32;
+    const kneeMat = isReno ? this._matNew(this.mats.gkDrywall) : this.mats.facadePlaster;
     const addKneeWall = (x1, z1, x2, z2) => {
       const lenX = Math.abs(x2 - x1);
       const lenZ = Math.abs(z2 - z1);
       const isX = lenX >= lenZ;
       const geo = new THREE.BoxGeometry(isX ? lenX : 0.25, kneeH, isX ? 0.25 : lenZ);
-      const mesh = new THREE.Mesh(geo, this.mats.facadePlaster);
+      const mesh = new THREE.Mesh(geo, kneeMat);
       mesh.position.set((x1 + x2) * 0.5, y0 + kneeH * 0.5, (z1 + z2) * 0.5);
       mesh.userData.isWallCollider = true;
       group.add(mesh);
@@ -795,6 +1074,139 @@ export class BuildingBuilder {
     addKneeWall(xRear, zNorth, xFront, zNorth);
     addKneeWall(xFront, zNorth, xFront, 0);
     addKneeWall(xRear, zNorth, xRear, 0);
+
+    // ZMIANA 14: Ścianki działowe GK poddasza (2 gabinety + nowa łazienka przy kominie!)
+    // Wszystkie ścianki przycinane dokładnie pod połać dachu kopertowego (nigdy nie wystają na zewnątrz!)
+    if (isReno) {
+      const gkMat = this._matNew(this.mats.gkDrywall);
+      const yRidge = ELEVATIONS.ROOF_RIDGE; // 10.25 m
+      const hRoof = yRidge - y0;            // 2.70 m
+      const roofCeilingAt = (x, z) => {
+        const yEW = yRidge - hRoof * (Math.abs(x) / 5.75);
+        const yN = z >= -2.60 ? yRidge : yRidge - hRoof * ((-2.60 - z) / 3.73);
+        return Math.min(yEW, yN) - 0.38; // ściśle pod 30 cm izolacją i płytą GK!
+      };
+
+      // Pomocnik budujący ściankę poddasza ze skośną górną krawędzią dopasowaną do połaci dachu
+      const addSlopedAtticWall = (axis, fixedCoord, thickness, cStart, cEnd, openings = []) => {
+        const sorted = [...openings].sort((a, b) => a.cMin - b.cMin);
+        const getTopY = (c) => (axis === 'X' ? roofCeilingAt(c, fixedCoord) : roofCeilingAt(fixedCoord, c));
+
+        const addTrapezoidSpan = (c1, c2, yBot) => {
+          if (c2 - c1 <= 0.02) return;
+          const samples = [];
+          const steps = Math.max(1, Math.ceil((c2 - c1) / 0.35));
+          for (let i = 0; i <= steps; i++) {
+            const c = c1 + ((c2 - c1) * i) / steps;
+            const yt = Math.max(yBot + 0.02, getTopY(c));
+            samples.push({ c, yt });
+          }
+          const shape = new THREE.Shape();
+          shape.moveTo(samples[0].c, yBot);
+          shape.lineTo(samples[samples.length - 1].c, yBot);
+          for (let i = samples.length - 1; i >= 0; i--) {
+            shape.lineTo(samples[i].c, samples[i].yt);
+          }
+          shape.closePath();
+
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+          geo.translate(0, 0, -thickness * 0.5);
+          const mesh = new THREE.Mesh(geo, gkMat);
+          if (axis === 'X') {
+            mesh.position.set(0, 0, fixedCoord);
+          } else {
+            // Obrót o -PI/2 wokół osi Y mapuje lokalne X -> +Z!
+            mesh.rotation.y = -Math.PI * 0.5;
+            mesh.position.set(fixedCoord, 0, 0);
+          }
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.userData.isWallCollider = true;
+          group.add(mesh);
+        };
+
+        let cursor = cStart;
+        for (const op of sorted) {
+          if (op.cMin > cursor) addTrapezoidSpan(cursor, op.cMin, y0);
+          const topAtMid = Math.min(getTopY(op.cMin), getTopY(op.cMax));
+          const doorTop = Math.min(op.yMax, topAtMid - 0.05);
+          if (topAtMid > doorTop + 0.02) {
+            addTrapezoidSpan(op.cMin, op.cMax, doorTop);
+          }
+          this._buildJoineryInOpening(group, axis, fixedCoord, thickness, { ...op, yMax: doorTop });
+          cursor = op.cMax;
+        }
+        if (cursor < cEnd) addTrapezoidSpan(cursor, cEnd, y0);
+      };
+
+      // Wewnętrzna ścianka kolankowa GK (cofnięta pod skos tam gdzie h ≈ 0,85 m — jak na rzucie architekta!)
+      const addInsetKnee = (x1, z1, x2, z2) => {
+        const lx = Math.abs(x2 - x1);
+        const lz = Math.abs(z2 - z1);
+        const isX = lx >= lz;
+        const h = Math.max(0.25, Math.min(0.85, roofCeilingAt((x1 + x2) * 0.5, (z1 + z2) * 0.5) - y0));
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(isX ? lx : 0.12, h, isX ? 0.12 : lz),
+          gkMat
+        );
+        mesh.position.set((x1 + x2) * 0.5, y0 + h * 0.5, (z1 + z2) * 0.5);
+        mesh.userData.isWallCollider = true;
+        group.add(mesh);
+      };
+      addInsetKnee(-3.85, -4.45, -3.85, -0.40);
+      addInsetKnee(3.85, -4.45, 3.85, -0.40);
+      addInsetKnee(-3.85, -4.45, 3.85, -4.45);
+
+      // 1) Ścianka oddzielająca Gabinet Zachodni (X = -1.05 m, Z: -4.45..-0.40) z drzwiami 80×195
+      addSlopedAtticWall('Z', -1.05, 0.12, -4.45, -0.40, [
+        { cMin: -3.15, cMax: -2.35, yMin: y0, yMax: y0 + 1.98, type: 'interiorDoor' },
+      ]);
+
+      // 2) Ścianka oddzielająca strefę wschodnią (Gabinet Wschodni + Łazienka) na X = +1.10 m
+      addSlopedAtticWall('Z', 1.10, 0.12, -4.45, -0.40, [
+        { cMin: -3.20, cMax: -2.40, yMin: y0, yMax: y0 + 1.98, type: 'interiorDoor' },
+        { cMin: -2.10, cMax: -1.30, yMin: y0, yMax: y0 + 1.98, type: 'interiorDoor' },
+      ]);
+
+      // 3) Ścianka między Gabinetem Wschodnim a Łazienką poddasza (Z = -2.25 m, X: +1.10..+3.85)
+      addSlopedAtticWall('X', -2.25, 0.12, 1.10, 3.85, []);
+
+      // Wyposażenie poddasza po adaptacji (ZMIANA 14): 2 biurka/łóżka + wanna, WC i umywalka w łazience!
+      if (interiorsGroup) {
+        const atticFurn = new THREE.Group();
+        atticFurn.name = 'ZMIANA14_Attic_Interiors';
+
+        // Łazienka na poddaszu: wanna, WC, umywalka (wewnątrz obrysu ścianek kolankowych X <= 3.75)
+        const aTub = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.54, 0.72), this._matNew(this.mats.vaillantWhite, true));
+        aTub.position.set(2.75, y0 + 0.29, -0.82);
+        aTub.userData.isObstacleCollider = true;
+        const aToilet = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.54), this._matNew(this.mats.vaillantWhite));
+        aToilet.position.set(1.60, y0 + 0.23, -0.78);
+        const aSink = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.40), this._matNew(this.mats.vaillantWhite));
+        aSink.position.set(1.90, y0 + 0.84, -1.98);
+        atticFurn.add(aTub, aToilet, aSink);
+
+        // Gabinet zachodni: biurko przy lukarnie zachodniej + łóżko
+        const wDesk = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.74, 1.35), this.mats.oakStairs);
+        wDesk.position.set(-3.05, y0 + 0.39, -2.85);
+        wDesk.userData.isObstacleCollider = true;
+        const wBed = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.42, 1.10), this.mats.gkDrywall);
+        wBed.position.set(-2.35, y0 + 0.23, -1.25);
+        wBed.userData.isObstacleCollider = true;
+        atticFurn.add(wDesk, wBed);
+
+        // Gabinet wschodni: biurko przy lukarnie wschodniej + łóżko
+        const eDesk = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.74, 1.35), this.mats.oakStairs);
+        eDesk.position.set(3.05, y0 + 0.39, -3.15);
+        eDesk.userData.isObstacleCollider = true;
+        const eBed = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.42, 1.00), this.mats.gkDrywall);
+        eBed.position.set(2.25, y0 + 0.23, -3.75);
+        eBed.userData.isObstacleCollider = true;
+        atticFurn.add(eDesk, eBed);
+
+        interiorsGroup.add(atticFurn);
+      }
+    }
 
     // Ściana południowa kominowa na poddaszu (Z = -0.15 m — ściana oddzielenia bliźniaczego)
     const southPartyAtticWall = new THREE.Mesh(
@@ -1650,6 +2062,65 @@ export class BuildingBuilder {
         return leafGroup;
       };
       joinery.add(createOpenLeaf(1), createOpenLeaf(-1));
+    } else if (op.type === 'hsSlidingDoor') {
+      // ZMIANA 11: Monumentalne okno podnoszono-przesuwne HS 432×240 cm (hp 0) w ramie aluminiowej antracytowej
+      const frameT = 0.08;
+      const depth = 0.16;
+      const hsMat = this._matNew(this.mats.hsFrameDark, true);
+
+      const topFrame = new THREE.Mesh(new THREE.BoxGeometry(w, frameT, depth), hsMat);
+      topFrame.position.y = h * 0.5 - frameT * 0.5;
+      const botTrack = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, depth), hsMat);
+      botTrack.position.y = -h * 0.5 + 0.015;
+      const leftJamb = new THREE.Mesh(new THREE.BoxGeometry(frameT, h, depth), hsMat);
+      leftJamb.position.x = -w * 0.5 + frameT * 0.5;
+      const rightJamb = new THREE.Mesh(new THREE.BoxGeometry(frameT, h, depth), hsMat);
+      rightJamb.position.x = w * 0.5 - frameT * 0.5;
+      joinery.add(topFrame, botTrack, leftJamb, rightJamb);
+
+      // Skrzydło stałe (południowa połowa: fix)
+      const panelW = (w - frameT * 2) * 0.5;
+      const panelH = h - frameT - 0.03;
+      const fixGroup = new THREE.Group();
+      fixGroup.position.set(panelW * 0.5, -0.02, -0.025);
+      const fixGlass = new THREE.Mesh(new THREE.BoxGeometry(panelW - 0.12, panelH - 0.12, 0.02), this.mats.glassClear);
+      fixGlass.userData.isGlassPane = true;
+      const fixTop = new THREE.Mesh(new THREE.BoxGeometry(panelW, 0.06, 0.06), hsMat);
+      fixTop.position.y = panelH * 0.5 - 0.03;
+      const fixBot = new THREE.Mesh(new THREE.BoxGeometry(panelW, 0.06, 0.06), hsMat);
+      fixBot.position.y = -panelH * 0.5 + 0.03;
+      const fixMid = new THREE.Mesh(new THREE.BoxGeometry(0.07, panelH, 0.065), hsMat);
+      fixMid.position.x = -panelW * 0.5 + 0.035;
+      fixGroup.add(fixGlass, fixTop, fixBot, fixMid);
+      fixGroup.userData.isWindowCollider = true;
+      joinery.add(fixGroup);
+
+      // Skrzydło czynne (północna połowa – interaktywne drzwi na drewniany taras!)
+      const activePivot = new THREE.Group();
+      activePivot.position.set(-w * 0.5 + frameT, -0.02, 0.025);
+      const actGlass = new THREE.Mesh(new THREE.BoxGeometry(panelW - 0.12, panelH - 0.12, 0.02), this.mats.glassClear);
+      actGlass.position.x = panelW * 0.5;
+      actGlass.userData.isGlassPane = true;
+      const actTop = new THREE.Mesh(new THREE.BoxGeometry(panelW, 0.06, 0.06), hsMat);
+      actTop.position.set(panelW * 0.5, panelH * 0.5 - 0.03, 0);
+      const actBot = new THREE.Mesh(new THREE.BoxGeometry(panelW, 0.06, 0.06), hsMat);
+      actBot.position.set(panelW * 0.5, -panelH * 0.5 + 0.03, 0);
+      const actL = new THREE.Mesh(new THREE.BoxGeometry(0.065, panelH, 0.06), hsMat);
+      actL.position.x = 0.0325;
+      const actR = new THREE.Mesh(new THREE.BoxGeometry(0.065, panelH, 0.06), hsMat);
+      actR.position.x = panelW - 0.0325;
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.24, 0.09), this.mats.castIronWhite);
+      handle.position.set(panelW - 0.07, -0.10, 0);
+      activePivot.add(actGlass, actTop, actBot, actL, actR, handle);
+      markDoorPivot(activePivot, {
+        id: 'hs-terrace-door',
+        label: 'Drzwi tarasowe HS 432×240 (ZMIANA 11)',
+        closedAngle: 0,
+        openAngle: 1.45,
+        initialOpen: false,
+        materialType: 'glass',
+      });
+      joinery.add(activePivot);
     } else if (op.type === 'verandaGardenDoor') {
       // Białe, przeszklone na pełnej wysokości drzwi ogrodowe werandy (otwierane do wewnątrz werandy)
       const frameT = 0.05;
@@ -2195,10 +2666,11 @@ export class BuildingBuilder {
   }
 
   // ==========================================================================
-  // INTERAKTYWNE STREFY POMIESZCZEŃ DO RAYCASTINGU (ROOMS_SPEC)
+  // INTERAKTYWNE STREFY POMIESZCZEŃ DO RAYCASTINGU (ROOMS_SPEC / RENOVATION)
   // ==========================================================================
-  _buildInteractiveRoomVolumes(floorGroups, interactiveRooms) {
-    for (const room of ROOMS_SPEC) {
+  _buildInteractiveRoomVolumes(floorGroups, interactiveRooms, isReno = false) {
+    const roomsList = isReno ? ROOMS_SPEC_RENOVATION : ROOMS_SPEC;
+    for (const room of roomsList) {
       const { xMin, xMax, yMin, yMax, zMin, zMax } = room.bounds;
       const sx = xMax - xMin;
       const sy = yMax - yMin;
@@ -2238,5 +2710,483 @@ export class BuildingBuilder {
 
       interactiveRooms.push(padMesh);
     }
+  }
+
+  // ==========================================================================
+  // NOWE ELEMENTY PROJEKTU PRZEBUDOWY (TARAS DREWNIANY, WIATROŁAP, SCHODY 4-ZAB., WNĘTRZA)
+  // ==========================================================================
+
+  /**
+   * ZMIANA 11 + TARAS DREWNIANY:
+   * Nowy drewniany taras ogrodowy na poziomie posadzki salonu (+1,60 m, bezprogowo za drzwiami HS 432×240)
+   * wraz z konstrukcją słupową, balustradą boczną oraz szerokimi schodami drewnianymi do ogrodu.
+   */
+  _buildWoodenGardenTerrace(yGroundFloor) {
+    const group = new THREE.Group();
+    group.name = 'ZMIANA11_Wooden_Garden_Terrace';
+
+    const xWall = BUILDING_DIMS.X_VERANDA_FACE; // -8.20 m
+    const deckDepth = 3.30; // X od -8.20 do -11.50 m
+    const xOuter = xWall - deckDepth;
+    const zNorth = -5.85;
+    const zSouth = -0.25;
+    const deckW = Math.abs(zSouth - zNorth); // 5.60 m
+    const zMid = (zNorth + zSouth) * 0.5;
+
+    const deckMat = this._matNew(this.mats.woodenDeck);
+    const beamMat = this._matNew(this.mats.woodenDeckBeam);
+    const railMat = this._matNew(this.mats.hsFrameDark, true);
+
+    // 1. Główna płyta tarasu z deski drewnianej (Y = +1.60 m, gr. 12 cm z legarami)
+    const deckTop = new THREE.Mesh(new THREE.BoxGeometry(deckDepth, 0.08, deckW), deckMat);
+    deckTop.position.set((xWall + xOuter) * 0.5, yGroundFloor - 0.02, zMid);
+    deckTop.castShadow = true;
+    deckTop.receiveShadow = true;
+    deckTop.userData.isFloorSlab = true;
+    group.add(deckTop);
+
+    // Belka czołowa i legary obwodowe
+    const fasciaW = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, deckW + 0.06), beamMat);
+    fasciaW.position.set(xOuter + 0.07, yGroundFloor - 0.14, zMid);
+    const fasciaN = new THREE.Mesh(new THREE.BoxGeometry(deckDepth, 0.22, 0.14), beamMat);
+    fasciaN.position.set((xWall + xOuter) * 0.5, yGroundFloor - 0.14, zNorth + 0.07);
+    const fasciaS = new THREE.Mesh(new THREE.BoxGeometry(deckDepth, 0.22, 0.14), beamMat);
+    fasciaS.position.set((xWall + xOuter) * 0.5, yGroundFloor - 0.14, zSouth - 0.07);
+    group.add(fasciaW, fasciaN, fasciaS);
+
+    // 2. Słupy nośne drewniane (14×14 cm) na stopach fundamentowych do terenu Y = 0.00
+    const postH = yGroundFloor - 0.18;
+    for (const px of [xWall - 0.35, xWall - 1.80, xOuter + 0.15]) {
+      for (const pz of [zNorth + 0.15, zMid, zSouth - 0.15]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, postH, 0.14), beamMat);
+        post.position.set(px, postH * 0.5, pz);
+        post.castShadow = true;
+        group.add(post);
+      }
+    }
+
+    // 3. Ażurowa przysłona/balustrada boczna (północna i południowa + fragment zachodni poza schodami)
+    const railH = 0.96;
+    const addDeckRailing = (x1, z1, x2, z2) => {
+      const lx = Math.abs(x2 - x1);
+      const lz = Math.abs(z2 - z1);
+      const isX = lx >= lz;
+      const top = new THREE.Mesh(
+        new THREE.BoxGeometry(isX ? lx : 0.05, 0.05, isX ? 0.05 : lz),
+        railMat
+      );
+      top.position.set((x1 + x2) * 0.5, yGroundFloor + railH, (z1 + z2) * 0.5);
+      const mid = new THREE.Mesh(
+        new THREE.BoxGeometry(isX ? lx : 0.03, 0.03, isX ? 0.03 : lz),
+        railMat
+      );
+      mid.position.set((x1 + x2) * 0.5, yGroundFloor + railH * 0.52, (z1 + z2) * 0.5);
+      const glassFill = new THREE.Mesh(
+        new THREE.BoxGeometry(isX ? lx - 0.08 : 0.015, railH - 0.14, isX ? 0.015 : lz - 0.08),
+        this.mats.glassClear
+      );
+      glassFill.position.set((x1 + x2) * 0.5, yGroundFloor + railH * 0.5, (z1 + z2) * 0.5);
+      glassFill.userData.isGlassPane = true;
+      group.add(top, mid, glassFill);
+
+      // Słupki
+      const steps = Math.max(2, Math.round(Math.max(lx, lz) / 1.1));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.045, railH, 0.045), railMat);
+        p.position.set(x1 + (x2 - x1) * t, yGroundFloor + railH * 0.5, z1 + (z2 - z1) * t);
+        group.add(p);
+      }
+
+      // Kolider balustrady
+      const col = new THREE.Mesh(
+        new THREE.BoxGeometry(isX ? lx : 0.08, railH, isX ? 0.08 : lz),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      col.position.set((x1 + x2) * 0.5, yGroundFloor + railH * 0.5, (z1 + z2) * 0.5);
+      col.userData.isObstacleCollider = true;
+      group.add(col);
+    };
+
+    // Północna i południowa krawędź tarasu + południowy fragment zachodniej (zejście po schodach Z: -5.20..-2.40)
+    addDeckRailing(xWall, zNorth + 0.05, xOuter + 0.05, zNorth + 0.05);
+    addDeckRailing(xWall, zSouth - 0.05, xOuter + 0.05, zSouth - 0.05);
+    addDeckRailing(xOuter + 0.05, -2.40, xOuter + 0.05, zSouth - 0.05);
+    addDeckRailing(xOuter + 0.05, zNorth + 0.05, xOuter + 0.05, -5.20);
+
+    // 4. Szerokie drewniane schody ogrodowe z tarasu do ogrodu (szer. 2,80 m, Z: -5.20..-2.40, 8 stopni)
+    const stairW = 2.80;
+    const stairZMid = -3.80;
+    const stepsN = 8;
+    const stepRun = 0.30;
+    const stepRise = yGroundFloor / stepsN;
+    for (let i = 0; i < stepsN; i++) {
+      const topY = yGroundFloor - (i + 1) * stepRise + stepRise * 0.5;
+      const sx = xOuter - (i + 0.5) * stepRun;
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(stepRun + 0.03, 0.06, stairW), deckMat);
+      tread.position.set(sx, yGroundFloor - i * stepRise - 0.03, stairZMid);
+      tread.castShadow = true;
+      tread.receiveShadow = true;
+      const riser = new THREE.Mesh(new THREE.BoxGeometry(0.04, stepRise, stairW - 0.06), beamMat);
+      riser.position.set(sx + stepRun * 0.45, topY - 0.03, stairZMid);
+      group.add(tread, riser);
+    }
+    // Policzki schodów tarasowych
+    const stairLen = Math.hypot(stepsN * stepRun, yGroundFloor);
+    const stairAng = Math.atan2(yGroundFloor, stepsN * stepRun);
+    for (const sz of [stairZMid - stairW * 0.5 + 0.05, stairZMid + stairW * 0.5 - 0.05]) {
+      const stringer = new THREE.Mesh(new THREE.BoxGeometry(stairLen, 0.22, 0.08), beamMat);
+      stringer.position.set(xOuter - (stepsN * stepRun) * 0.5, yGroundFloor * 0.5 - 0.12, sz);
+      stringer.rotation.z = stairAng;
+      group.add(stringer);
+    }
+
+    return group;
+  }
+
+  /**
+   * ZMIANA 8 i ZMIANA 10:
+   * Przebudowany ciepły wiatrołap (191×246 cm) przy elewacji północnej z drzwiami wejściowymi 100×206
+   * skierowanymi na wschód, szafą wnękową, płaskim zadaszeniem oraz przebudowanymi schodami zewnętrznymi.
+   */
+  _buildRenovatedVestibuleAndStairs(y0, y1) {
+    const group = new THREE.Group();
+    group.name = 'ZMIANA8_10_Renovated_Vestibule_And_Stairs';
+
+    const wallMat = this._matNew(this.mats.facadePlaster);
+    const plinthMat = this._matNew(this.mats.plinthPlaster);
+    const xWest = -0.45;
+    const xEast = 1.50; // szerokość ~1.95 m
+    const zNorthOut = -7.25; // wysunięcie 1.17 m poza lico Z = -6.08
+    const zWall = BUILDING_DIMS.Z_NORTH_FACE; // -6.08 m
+    const depthOut = Math.abs(zNorthOut - zWall);
+    const vestW = xEast - xWest;
+    const vestXMid = (xWest + xEast) * 0.5;
+
+    // 1. Podbudowa / cokół pod wysuniętym wiatrołapem (Y = 0 .. +1.60 m)
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(vestW, y0, depthOut), plinthMat);
+    plinth.position.set(vestXMid, y0 * 0.5, (zWall + zNorthOut) * 0.5);
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    plinth.userData.isWallCollider = true;
+    group.add(plinth);
+
+    // 2. Ściany zewnętrzne wysuniętego wiatrołapu (północna pełna, zachodnia pełna, wschodnia z drzwiami 100×206)
+    const hWall = y1 - y0;
+    const northVWall = new THREE.Mesh(new THREE.BoxGeometry(vestW, hWall, 0.22), wallMat);
+    northVWall.position.set(vestXMid, y0 + hWall * 0.5, zNorthOut + 0.11);
+    northVWall.castShadow = true;
+    northVWall.userData.isWallCollider = true;
+
+    const westVWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, hWall, depthOut), wallMat);
+    westVWall.position.set(xWest + 0.11, y0 + hWall * 0.5, (zWall + zNorthOut) * 0.5);
+    westVWall.castShadow = true;
+    westVWall.userData.isWallCollider = true;
+    group.add(northVWall, westVWall);
+
+    // Ściana wschodnia wiatrołapu (X = +1.50 m) z nowymi drzwiami zewnętrznymi 100×206 cm (Z: -7.08..-6.08)
+    this._buildWall(group, {
+      axis: 'Z',
+      fixedCoord: xEast - 0.11,
+      thickness: 0.22,
+      start: zNorthOut,
+      end: zWall,
+      yBottom: y0,
+      yTop: y1,
+      material: wallMat,
+      openings: [
+        { cMin: -7.12, cMax: -6.12, yMin: y0, yMax: y0 + 2.06, type: 'entryDoor' },
+      ],
+    });
+
+    // Szafa wnękowa w zachodniej części nowego wiatrołapu
+    const closet = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.40, 1.55), this._matNew(this.mats.gkDrywall));
+    closet.position.set(xWest + 0.45, y0 + 1.20, -6.15);
+    closet.userData.isWallCollider = true;
+    group.add(closet);
+
+    // Nowoczesne płaskie zadaszenie wiatrołapu z obróbką blacharską
+    const flatRoof = new THREE.Mesh(
+      new THREE.BoxGeometry(vestW + 0.35, 0.22, depthOut + 0.30),
+      this._matNew(this.mats.hsFrameDark, true)
+    );
+    flatRoof.position.set(vestXMid + 0.12, y1 + 0.11, (zWall + zNorthOut) * 0.5 - 0.08);
+    flatRoof.castShadow = true;
+    group.add(flatRoof);
+
+    // 3. ZMIANA 10: Przebudowane schody zewnętrzne wejściowe (podest przed drzwiami 100×206 + 9 wygodnych stopni na wschód)
+    const landingDepth = 1.15;
+    const landing = new THREE.Mesh(
+      new THREE.BoxGeometry(landingDepth, y0, 1.24),
+      this._matNew(this.mats.terrazzo)
+    );
+    landing.position.set(xEast + landingDepth * 0.5, y0 * 0.5, zWall - 0.62);
+    landing.castShadow = true;
+    landing.receiveShadow = true;
+    group.add(landing);
+
+    const stepsCount = 9;
+    const stepRise = y0 / stepsCount;
+    const stepRun = 0.29;
+    const xStepsStart = xEast + landingDepth;
+    for (let i = 0; i < stepsCount; i++) {
+      const h = y0 - i * stepRise;
+      const sx = xStepsStart + (i + 0.5) * stepRun;
+      const step = new THREE.Mesh(
+        new THREE.BoxGeometry(stepRun + 0.01, h, 1.24),
+        this._matNew(this.mats.terrazzo)
+      );
+      step.position.set(sx, h * 0.5, zWall - 0.62);
+      step.castShadow = true;
+      step.receiveShadow = true;
+      group.add(step);
+    }
+
+    // Nowoczesna antracytowa poręcz schodów zewnętrznych
+    const runTotal = stepsCount * stepRun;
+    const rail = new THREE.Mesh(
+      new THREE.BoxGeometry(runTotal + landingDepth, 0.045, 0.045),
+      this._matNew(this.mats.hsFrameDark, true)
+    );
+    rail.position.set(xStepsStart + runTotal * 0.5, y0 * 0.5 + 0.92, zWall - 1.22);
+    rail.rotation.z = -Math.atan2(y0, runTotal);
+    group.add(rail);
+
+    return group;
+  }
+
+  /**
+   * ZMIANA 12 i ZMIANA 13:
+   * Przebudowane schody wewnętrzne na ergonomiczny układ 4-zabiegowy (zamiast 8 ostrych klinów),
+   * z jasnymi dębowymi stopniami i nowoczesną antracytową balustradą.
+   */
+  _buildFourWinderStairs(yBottom, yTop, totalSteps = 17, isMainFlight = true) {
+    const group = new THREE.Group();
+    group.name = isMainFlight ? 'ZMIANA12_Stairs_4Winder_GF' : 'ZMIANA13_Stairs_4Winder_FF';
+
+    const totalRise = yTop - yBottom;
+    const riserH = totalRise / totalSteps;
+    const xWest = -0.94;
+    const xPivot = 0.02;
+    const xEast = 0.98;
+    const zPivot = -1.35;
+    const zStart = isMainFlight ? -2.95 : -2.45;
+    const flightW = xPivot - xWest;
+
+    const treadMat = this._matNew(this.mats.oakStairs, true);
+    const riserMat = this._matNew(this.mats.gkDrywall);
+    const railMat = this._matNew(this.mats.hsFrameDark, true);
+
+    // Słup centralny
+    const colH = totalRise + 1.05;
+    const centralCol = new THREE.Mesh(new THREE.BoxGeometry(0.11, colH, 0.11), railMat);
+    centralCol.position.set(xPivot, yBottom + colH * 0.5, zPivot);
+    centralCol.userData.isWallCollider = true;
+    group.add(centralCol);
+
+    // 4-zabiegowy narożnik (4 szerokie stopnie zamiast 8 wąskich klinów!)
+    const nWinder = 4;
+    const nLower = isMainFlight ? 8 : 6;
+    const nUpper = totalSteps - nLower - nWinder;
+
+    // 1. Bieg dolny prosty (+Z)
+    const lowerRun = (zPivot - zStart) / nLower;
+    for (let i = 0; i < nLower; i++) {
+      const topY = yBottom + (i + 1) * riserH;
+      const zFront = zStart + i * lowerRun;
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(flightW, 0.04, lowerRun + 0.02), treadMat);
+      tread.position.set((xWest + xPivot) * 0.5, topY - 0.02, zFront + lowerRun * 0.5);
+      tread.castShadow = true;
+      tread.receiveShadow = true;
+      const riser = new THREE.Mesh(new THREE.BoxGeometry(flightW - 0.01, riserH, 0.022), riserMat);
+      riser.position.set((xWest + xPivot) * 0.5, topY - riserH * 0.5, zFront + 0.01);
+      group.add(tread, riser);
+    }
+
+    // 2. 4 szerokie stopnie zabiegowe (180° podzielone na 4 wygodne ćwiartki/trapezy!)
+    const radiusBox = 0.96;
+    const getWallPt = (alpha) => {
+      const c = -Math.cos(alpha);
+      const s = Math.sin(alpha);
+      const r = radiusBox / Math.max(Math.abs(c), Math.abs(s), 0.0001);
+      return { x: xPivot + c * r, z: zPivot + s * r };
+    };
+    for (let w = 0; w < nWinder; w++) {
+      const stepIdx = nLower + w + 1;
+      const topY = yBottom + stepIdx * riserH;
+      const a0 = (w / nWinder) * Math.PI;
+      const a1 = ((w + 1) / nWinder) * Math.PI;
+      const shape = new THREE.Shape();
+      shape.moveTo(xPivot, -zPivot);
+      const angs = [a0];
+      if (a0 < Math.PI * 0.25 && a1 > Math.PI * 0.25) angs.push(Math.PI * 0.25);
+      if (a0 < Math.PI * 0.75 && a1 > Math.PI * 0.75) angs.push(Math.PI * 0.75);
+      angs.push(a1);
+      for (const ang of angs) {
+        const pt = getWallPt(ang);
+        shape.lineTo(pt.x, -pt.z);
+      }
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.042, bevelEnabled: false });
+      geo.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, treadMat);
+      mesh.position.y = topY - 0.042;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+
+      const soffitGeo = new THREE.ExtrudeGeometry(shape, { depth: riserH + 0.04, bevelEnabled: false });
+      soffitGeo.rotateX(-Math.PI / 2);
+      const soffit = new THREE.Mesh(soffitGeo, riserMat);
+      soffit.position.y = topY - 0.042 - riserH - 0.03;
+      group.add(soffit);
+    }
+
+    // 3. Bieg górny prosty (-Z)
+    const upperRun = 0.24;
+    for (let u = 0; u < nUpper; u++) {
+      const stepIdx = nLower + nWinder + u + 1;
+      const topY = yBottom + stepIdx * riserH;
+      const zFront = zPivot - u * upperRun;
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(flightW, 0.04, upperRun + 0.02), treadMat);
+      tread.position.set((xPivot + xEast) * 0.5, topY - 0.02, zFront - upperRun * 0.5);
+      tread.castShadow = true;
+      tread.receiveShadow = true;
+      const riser = new THREE.Mesh(new THREE.BoxGeometry(flightW - 0.01, riserH, 0.022), riserMat);
+      riser.position.set((xPivot + xEast) * 0.5, topY - riserH * 0.5, zFront - 0.01);
+      group.add(tread, riser);
+    }
+
+    // Nowoczesny pochwyt wzdłuż biegu dolnego
+    const lowerLenZ = zPivot - zStart;
+    const lowerRise = nLower * riserH;
+    const diag = Math.hypot(lowerLenZ, lowerRise);
+    const pitch = Math.atan2(lowerRise, lowerLenZ);
+    const handrail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.045, diag), railMat);
+    handrail.position.set(xPivot - 0.01, yBottom + lowerRise * 0.5 + 0.90, (zStart + zPivot) * 0.5);
+    handrail.rotation.x = -pitch;
+    group.add(handrail);
+
+    const railBarrier = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, lowerRise * 0.55 + 0.95, lowerLenZ),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    railBarrier.position.set(xPivot, yBottom + (lowerRise * 0.55 + 0.95) * 0.5, (zStart + zPivot) * 0.5);
+    railBarrier.userData.isObstacleCollider = true;
+    group.add(railBarrier);
+
+    return group;
+  }
+
+  /**
+   * Wyposażenie parteru po przebudowie (ZMIANA 7, 9, 11):
+   * - Narożnik wypoczynkowy i stolik kawowy w powiększonym salonie,
+   * - Ściana TV na ocieplonej ścianie północnej dawnej werandy,
+   * - Zabudowa kuchenna wzdłuż ściany południowej + stół jadalniany na 6–8 osób.
+   */
+  _buildRenovatedGroundInteriors(group, y0) {
+    const furn = new THREE.Group();
+    furn.name = 'Renovation_GroundFloor_Interiors';
+
+    // 1. Narożnik salonowy (L-shaped sofa) przy ścianie południowej salonu
+    const sofaMat = this.mats.heatPumpGrey;
+    const sofaMain = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.44, 0.95), sofaMat);
+    sofaMain.position.set(-3.30, y0 + 0.24, -1.05);
+    sofaMain.castShadow = true;
+    sofaMain.userData.isObstacleCollider = true;
+    const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.78, 0.22), sofaMat);
+    sofaBack.position.set(-3.30, y0 + 0.42, -0.64);
+    const sofaChaise = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.44, 1.95), sofaMat);
+    sofaChaise.position.set(-2.45, y0 + 0.24, -1.55);
+    sofaChaise.userData.isObstacleCollider = true;
+
+    // Stolik kawowy
+    const coffeeTbl = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.38, 0.75), this.mats.oakStairs);
+    coffeeTbl.position.set(-3.65, y0 + 0.21, -2.35);
+    coffeeTbl.userData.isObstacleCollider = true;
+
+    // Szafka RTV + telewizor na pełnej ścianie północnej dawnej werandy / salonu
+    const tvBench = new THREE.Mesh(new THREE.BoxGeometry(2.20, 0.46, 0.45), this.mats.oakStairs);
+    tvBench.position.set(-4.05, y0 + 0.25, -5.42);
+    tvBench.userData.isObstacleCollider = true;
+    const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.82, 0.04), this.mats.hsFrameDark);
+    tvScreen.position.set(-4.05, y0 + 1.25, -5.62);
+    furn.add(sofaMain, sofaBack, sofaChaise, coffeeTbl, tvBench, tvScreen);
+
+    // 2. Otwarta kuchnia (ZMIANA 9): zabudowa w kształcie L wzdłuż ściany południowej i wschodniej
+    const cabMat = this.mats.gkDrywall;
+    const topMat = this.mats.oakStairs;
+    const kSouth = new THREE.Mesh(new THREE.BoxGeometry(3.75, 0.88, 0.62), cabMat);
+    kSouth.position.set(3.15, y0 + 0.46, -0.72);
+    kSouth.userData.isObstacleCollider = true;
+    const kSouthTop = new THREE.Mesh(new THREE.BoxGeometry(3.78, 0.04, 0.64), topMat);
+    kSouthTop.position.set(3.15, y0 + 0.92, -0.72);
+
+    const kEast = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.88, 1.85), cabMat);
+    kEast.position.set(4.78, y0 + 0.46, -1.95);
+    kEast.userData.isObstacleCollider = true;
+    const kEastTop = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 1.88), topMat);
+    kEastTop.position.set(4.78, y0 + 0.92, -1.95);
+    furn.add(kSouth, kSouthTop, kEast, kEastTop);
+
+    // 3. Duży stół jadalniany na 6–8 osób w strefie frontowej (ZMIANA 9)
+    const dTableTop = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.05, 2.05), this.mats.oakStairs);
+    dTableTop.position.set(3.05, y0 + 0.77, -3.95);
+    dTableTop.castShadow = true;
+    dTableTop.userData.isObstacleCollider = true;
+    furn.add(dTableTop);
+    for (const [dx, dz] of [[-0.46, -0.92], [0.46, -0.92], [-0.46, 0.92], [0.46, 0.92]]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.74, 0.06), this.mats.hsFrameDark);
+      leg.position.set(3.05 + dx, y0 + 0.38, -3.95 + dz);
+      furn.add(leg);
+    }
+
+    group.add(furn);
+  }
+
+  /**
+   * Wyposażenie I piętra po przebudowie:
+   * - Powiększona łazienka z wanną wzdłuż ściany wschodniej (pod oknem frontowym), umywalką i WC,
+   * - Zabudowa szaf w prywatnej garderobie en-suite (X: -1.03..+0.95, Z: -5.70..-4.02),
+   * - Taras ogrodowy nad salonem.
+   */
+  _buildRenovatedFirstFloorInteriors(group, y0, options) {
+    const furn = new THREE.Group();
+    furn.name = 'Renovation_FirstFloor_Interiors';
+
+    // Powiększona łazienka (X: +1.03..+5.12, Z: -2.25..-0.38): wanna wzdłuż ściany wschodniej (jak na rzucie!)
+    const tub = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.56, 1.68), this._matNew(this.mats.vaillantWhite, true));
+    tub.position.set(4.68, y0 + 0.30, -1.28);
+    tub.userData.isObstacleCollider = true;
+    const vanity = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.80, 0.46), this.mats.oakStairs);
+    vanity.position.set(3.05, y0 + 0.42, -1.94);
+    vanity.userData.isObstacleCollider = true;
+    const wc = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.54), this.mats.vaillantWhite);
+    wc.position.set(2.45, y0 + 0.23, -0.78);
+    furn.add(tub, vanity, wc);
+
+    // Zabudowa szaf w prywatnej Garderobie en-suite (wzdłuż ściany wschodniej X = +0.62 m i północnej Z = -5.42 m)
+    const wardEast = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.38, 1.55), this._matNew(this.mats.oakStairs));
+    wardEast.position.set(0.60, y0 + 1.21, -4.86);
+    wardEast.userData.isObstacleCollider = true;
+    const wardSouth = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.38, 0.48), this._matNew(this.mats.oakStairs));
+    wardSouth.position.set(-0.28, y0 + 1.21, -4.34);
+    wardSouth.userData.isObstacleCollider = true;
+    furn.add(wardEast, wardSouth);
+
+    // Stolik tarasowy na tarasie I piętra
+    if (options.includeVeranda1966) {
+      const gardenSet = new THREE.Group();
+      gardenSet.position.set(-6.85, y0 + 0.04, -4.35);
+      const roundTop = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.03, 20), this.mats.castIronWhite);
+      roundTop.position.y = 0.72;
+      roundTop.userData.isObstacleCollider = true;
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.28, 0.70, 12), this.mats.castIronWhite);
+      ped.position.y = 0.35;
+      gardenSet.add(roundTop, ped);
+      furn.add(gardenSet);
+    }
+
+    group.add(furn);
   }
 }

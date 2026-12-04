@@ -252,6 +252,47 @@ export class MaterialsManager {
         ctx.fillRect(x, 0, 3, h);
       }
     }, 2, 2);
+
+    // 10. Deska tarasowa ryflowana (modrzew / drewno egzotyczne za drzwiami HS)
+    this.textures.woodenDeck = this._createCanvasTexture(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#3d2817';
+      ctx.fillRect(0, 0, w, h);
+      const planks = 8;
+      const pH = h / planks;
+      for (let i = 0; i < planks; i++) {
+        const y = i * pH;
+        const v = ((i * 23) % 24) - 12;
+        const grad = ctx.createLinearGradient(0, y, w, y + pH);
+        grad.addColorStop(0, `rgb(${156 + v}, ${106 + Math.floor(v * 0.7)}, ${64 + Math.floor(v * 0.4)})`);
+        grad.addColorStop(0.5, `rgb(${168 + v}, ${116 + Math.floor(v * 0.7)}, ${70 + Math.floor(v * 0.4)})`);
+        grad.addColorStop(1, `rgb(${144 + v}, ${96 + Math.floor(v * 0.7)}, ${56 + Math.floor(v * 0.4)})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, y + 3, w, pH - 6);
+        // Delikatne ryflowanie deski
+        ctx.fillStyle = 'rgba(42, 24, 10, 0.16)';
+        for (let g = 8; g < pH - 8; g += 8) {
+          ctx.fillRect(0, y + g, w, 1.5);
+        }
+      }
+    }, 3, 4);
+
+    // 11. Nowoczesna ciepła podłoga (ogrzewanie podłogowe ZMIANA 7.1 – szerokie deski dębowe)
+    this.textures.modernOak = this._createCanvasTexture(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#b48a5a';
+      ctx.fillRect(0, 0, w, h);
+      const planks = 6;
+      const pH = h / planks;
+      for (let i = 0; i < planks; i++) {
+        const y = i * pH;
+        const v = ((i * 19) % 18) - 9;
+        ctx.fillStyle = `rgb(${202 + v}, ${166 + Math.floor(v * 0.8)}, ${122 + Math.floor(v * 0.6)})`;
+        ctx.fillRect(0, y + 1, w, pH - 2);
+        ctx.fillStyle = 'rgba(80, 52, 24, 0.25)';
+        ctx.fillRect(0, y, w, 1.5);
+        const jointX = ((i * 173 + 90) % (w - 80)) + 40;
+        ctx.fillRect(jointX, y, 1.5, pH);
+      }
+    }, 3, 4);
   }
 
   _initMaterials() {
@@ -507,6 +548,95 @@ export class MaterialsManager {
         depthWrite: false,
         side: THREE.DoubleSide,
       }),
+
+      // ======================================================================
+      // MATERIAŁY PROJEKTU PRZEBUDOWY (ZMIANY 1–14) ORAZ TRYBU DIFF
+      // ======================================================================
+      woodenDeck: new THREE.MeshStandardMaterial({
+        name: 'Drewniany taras ogrodowy za drzwiami HS (deska tarasowa)',
+        map: this.textures.woodenDeck,
+        roughness: 0.68,
+        metalness: 0.04,
+      }),
+      woodenDeckBeam: new THREE.MeshStandardMaterial({
+        name: 'Konstrukcja nośna tarasu drewnianego (legary / słupy)',
+        color: 0x5c3c22,
+        roughness: 0.82,
+      }),
+      modernOakFloor: new THREE.MeshStandardMaterial({
+        name: 'Nowa posadzka z ogrzewaniem podłogowym (ZMIANA 7.1)',
+        map: this.textures.modernOak,
+        roughness: 0.34,
+        metalness: 0.04,
+      }),
+      hsFrameDark: new THREE.MeshStandardMaterial({
+        name: 'Stolarka aluminiowa antracytowa HS 432×240 / nowoczesne okna',
+        color: 0x22272f,
+        roughness: 0.32,
+        metalness: 0.65,
+      }),
+      gkDrywall: new THREE.MeshStandardMaterial({
+        name: 'Zabudowa z płyt GK na stelażu (ZMIANA 14 / nowe ścianki)',
+        color: 0xf6f5f0,
+        roughness: 0.84,
+        metalness: 0.01,
+      }),
+      insulationWool: new THREE.MeshStandardMaterial({
+        name: 'Docieplenie poddasza 30 cm wełna mineralna / piana (ZMIANA 14)',
+        color: 0xd9b34a,
+        roughness: 0.96,
+      }),
+      steelLintelNew: new THREE.MeshStandardMaterial({
+        name: 'Nowy podciąg stalowy w ścianie nośnej salonu (ZMIANA 7)',
+        color: 0x3b556e,
+        roughness: 0.35,
+        metalness: 0.82,
+      }),
+      heatPumpGrey: new THREE.MeshStandardMaterial({
+        name: 'Pompa ciepła (P.C.) i szafa techniczna (ZMIANA 5)',
+        color: 0xcbd5e1,
+        roughness: 0.32,
+        metalness: 0.35,
+      }),
+      gymMatDark: new THREE.MeshStandardMaterial({
+        name: 'Posadzka strefy rekreacji / siłowni (ZMIANA 1)',
+        color: 0x363b42,
+        roughness: 0.86,
+      }),
+      wellConcrete: new THREE.MeshStandardMaterial({
+        name: 'Studzienka doświetlająca betonowa z odwodnieniem (ZMIANA 2)',
+        color: 0x9aa2ab,
+        roughness: 0.88,
+      }),
+
+      // Materiały trybu DIFF (Wyburzenia = czerwony półprzezroczysty, Nowe = szmaragdowa zieleń)
+      diffDemolish: new THREE.MeshStandardMaterial({
+        name: 'DIFF: Element wyburzany / usuwany',
+        color: 0xef4444,
+        emissive: 0x991b1b,
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity: 0.38,
+        roughness: 0.5,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+      diffNewSolid: new THREE.MeshStandardMaterial({
+        name: 'DIFF: Nowy element projektowany',
+        color: 0x22c55e,
+        emissive: 0x065f46,
+        emissiveIntensity: 0.38,
+        roughness: 0.48,
+        metalness: 0.12,
+      }),
+      diffNewAccent: new THREE.MeshStandardMaterial({
+        name: 'DIFF: Nowa konstrukcja / stolarka (akcent)',
+        color: 0x10b981,
+        emissive: 0x047857,
+        emissiveIntensity: 0.52,
+        roughness: 0.36,
+        metalness: 0.35,
+      }),
     };
 
     // Aliasy dla kompatybilności wywołań .get(name)
@@ -547,6 +677,8 @@ export class MaterialsManager {
       this.materials.interiorWall,
       this.materials.partitionWall,
       this.materials.oakParquet,
+      this.materials.modernOakFloor,
+      this.materials.gkDrywall,
       this.materials.verandaMosaic,
       this.materials.roofTileKarpiowka,
     ];

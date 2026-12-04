@@ -31,9 +31,13 @@ export class RoofTrussBuilder {
   }
 
   /**
-   * Buduje kompletną więźbę dachową + trzon kominowy oraz osobno połać dachową z lukarnami
+   * Buduje kompletną więźbę dachową + trzon kominowy oraz osobno połać dachową z lukarnami.
+   * @param {Object} options - { isRenovation?: boolean, showDiff?: boolean }
    */
-  build() {
+  build(options = {}) {
+    const isReno = Boolean(options.isRenovation);
+    const showDiff = Boolean(options.showDiff && isReno);
+
     const roofTrussGroup = new THREE.Group();
     roofTrussGroup.name = 'Layer_RoofTruss';
     roofTrussGroup.userData.explodeLevel = 2.8;
@@ -261,10 +265,130 @@ export class RoofTrussBuilder {
     this.buildRoofCoverPlanes(roofCoverGroup, xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge);
     this.buildBoxDormers(roofCoverGroup, yEaves, yRidge, xEaves, zNorthEaves, zRidgeNorth);
 
+    // =========================================================================
+    // 6. ZMIANA 14: DOCIEPLENIE PODDASZA 30 CM WEŁNY/PIANY + ZABUDOWA GK NA STELAŻU
+    // =========================================================================
+    if (isReno) {
+      this._buildAtticInsulationAndGK(roofTrussGroup, xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, showDiff);
+    }
+
     return {
       roofTrussGroup,
       roofCoverGroup,
     };
+  }
+
+  /**
+   * ZMIANA 14: Wewnętrzna warstwa ocieplenia 30 cm (wełna mineralna/piana PUR)
+   * oraz gładkie skosy z płyt gipsowo-kartonowych (GK) na stelażu ściśle dopasowane
+   * do geometrii połaci dachu kopertowego (nigdy nie wystają ponad dachówki!).
+   */
+  _buildAtticInsulationAndGK(group, xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, showDiff) {
+    const insulGroup = new THREE.Group();
+    insulGroup.name = 'ZMIANA14_Attic_Insulation_30cm_GK';
+    const m = this.materials;
+    const woolMat = showDiff ? m.get('diffNewAccent') : m.get('insulationWool');
+    const gkMat = showDiff ? m.get('diffNewSolid') : m.get('gkDrywall');
+
+    const hRoof = yRidge - yEaves;
+    const roofY = (x, z) => {
+      const yEW = yRidge - hRoof * (Math.abs(x) / xEaves);
+      const yN = z >= zRidgeNorth ? yRidge : yRidge - hRoof * ((zRidgeNorth - z) / (zRidgeNorth - zNorthEaves));
+      return Math.min(yEW, yN);
+    };
+
+    // Parametryczny obrys ściśle wewnątrz murów (ten sam współczynnik t = 0.83 gwarantuje idealną współpłaszczyznowość naroży koperty!)
+    const tIn = 0.83;
+    const xIn = xEaves * tIn; // 4.77 m (wewnątrz lica 5.12 m)
+    const zNorthIn = zRidgeNorth - (zRidgeNorth - zNorthEaves) * tIn; // -5.696 m (wewnątrz lica -5.70 m)
+    const zSouthIn = -0.38;
+    const yCornerIn = yRidge - hRoof * tIn; // 8.01 m (dokładnie na linii krawędzi narożnych dachu!)
+
+    const buildInwardLayer = (pts, insetStart, thickness, mat, name, isCollider = false) => {
+      const e1 = new THREE.Vector3().subVectors(pts[1], pts[0]);
+      const e2 = new THREE.Vector3().subVectors(pts[2], pts[0]);
+      const normalOut = new THREE.Vector3().crossVectors(e1, e2).normalize();
+      if (normalOut.y < 0) normalOut.negate();
+      const inward = normalOut.clone().negate();
+
+      const outerPts = pts.map((p) => p.clone().addScaledVector(inward, insetStart));
+      const innerPts = pts.map((p) => p.clone().addScaledVector(inward, insetStart + thickness));
+
+      const positions = [];
+      const indices = [];
+      const pushQuad = (a, b, c, d) => {
+        const base = positions.length / 3;
+        positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z);
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      };
+
+      if (pts.length === 4) {
+        pushQuad(outerPts[0], outerPts[1], outerPts[2], outerPts[3]);
+        pushQuad(innerPts[3], innerPts[2], innerPts[1], innerPts[0]);
+        for (let i = 0; i < 4; i++) {
+          const ni = (i + 1) % 4;
+          pushQuad(outerPts[i], outerPts[ni], innerPts[ni], innerPts[i]);
+        }
+      } else if (pts.length === 3) {
+        const base = positions.length / 3;
+        positions.push(
+          outerPts[0].x, outerPts[0].y, outerPts[0].z,
+          outerPts[1].x, outerPts[1].y, outerPts[1].z,
+          outerPts[2].x, outerPts[2].y, outerPts[2].z,
+          innerPts[2].x, innerPts[2].y, innerPts[2].z,
+          innerPts[1].x, innerPts[1].y, innerPts[1].z,
+          innerPts[0].x, innerPts[0].y, innerPts[0].z
+        );
+        indices.push(base, base + 1, base + 2, base + 3, base + 4, base + 5);
+        for (let i = 0; i < 3; i++) {
+          const ni = (i + 1) % 3;
+          pushQuad(outerPts[i], outerPts[ni], innerPts[ni], innerPts[i]);
+        }
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.receiveShadow = true;
+      mesh.name = name;
+      if (isCollider) mesh.userData.isWallCollider = true;
+      insulGroup.add(mesh);
+    };
+
+    // 3 połacie kopertowe dokładnie równoległe do spodu dachówek (przesunięte w dół o 6 cm pod łaty/deskowanie)
+    const eastPts = [
+      new THREE.Vector3(xIn, roofY(xIn, zSouthIn), zSouthIn),
+      new THREE.Vector3(xIn, yCornerIn, zNorthIn),
+      new THREE.Vector3(0.0, yRidge, zRidgeNorth),
+      new THREE.Vector3(0.0, yRidge, zSouthIn),
+    ];
+    const westPts = [
+      new THREE.Vector3(-xIn, yCornerIn, zNorthIn),
+      new THREE.Vector3(-xIn, roofY(-xIn, zSouthIn), zSouthIn),
+      new THREE.Vector3(0.0, yRidge, zSouthIn),
+      new THREE.Vector3(0.0, yRidge, zRidgeNorth),
+    ];
+    const northPts = [
+      new THREE.Vector3(xIn, yCornerIn, zNorthIn),
+      new THREE.Vector3(-xIn, yCornerIn, zNorthIn),
+      new THREE.Vector3(0.0, yRidge, zRidgeNorth),
+    ];
+
+    for (const [label, pts] of [
+      ['East', eastPts],
+      ['West', westPts],
+      ['North', northPts],
+    ]) {
+      // Warstwa 1: 24 cm wełny mineralnej / piany PUR (od 6 cm do 30 cm pod połacią)
+      buildInwardLayer(pts, 0.06, 0.24, woolMat, `Z14_Wool_${label}`, false);
+      // Warstwa 2: 4 cm wykończenia GK + stelaż (od 30 cm do 34 cm pod połacią)
+      buildInwardLayer(pts, 0.30, 0.04, gkMat, `Z14_GK_${label}`, true);
+    }
+
+    group.add(insulGroup);
   }
 
   /**

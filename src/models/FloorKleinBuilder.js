@@ -19,11 +19,13 @@ export class FloorKleinBuilder {
 
   /**
    * Buduje wszystkie 3 kondygnacje stropów Kleina z podziałem na grupy do Exploded View.
-   * @param {Object} options - { includeVeranda1966: boolean }
+   * @param {Object} options - { includeVeranda1966: boolean, isRenovation?: boolean, showDiff?: boolean }
    */
   build(options = { includeVeranda1966: true }) {
     const kleinGroup = new THREE.Group();
     kleinGroup.name = 'Layer_Klein_Slabs';
+    const isRenovation = Boolean(options.isRenovation);
+    const showDiff = Boolean(options.showDiff && isRenovation);
 
     // Podgrupy przypisane do poziomów dla płynnego unoszenia w Exploded View:
     const level0Slab = this._buildSingleKleinSlabLevel({
@@ -32,6 +34,8 @@ export class FloorKleinBuilder {
       yTop: ELEVATIONS.GROUND_FLOOR,        // +1.60 m
       includeVeranda: options.includeVeranda1966,
       hasStairOpening: true,
+      isRenovation,
+      showDiff,
     });
     level0Slab.userData.explodeLevel = 0.35;
 
@@ -41,6 +45,8 @@ export class FloorKleinBuilder {
       yTop: ELEVATIONS.FIRST_FLOOR,         // +4.70 m
       includeVeranda: options.includeVeranda1966, // Płyta tarasu nad werandą
       hasStairOpening: true,
+      isRenovation,
+      showDiff,
     });
     level1Slab.userData.explodeLevel = 1.15;
 
@@ -50,6 +56,8 @@ export class FloorKleinBuilder {
       yTop: ELEVATIONS.ATTIC_FLOOR,         // +7.55 m
       includeVeranda: false,                // Nad tarasem I piętra nie ma stropu
       hasStairOpening: true,
+      isRenovation,
+      showDiff,
     });
     level2Slab.userData.explodeLevel = 2.15;
 
@@ -65,7 +73,7 @@ export class FloorKleinBuilder {
    * Buduje pojedynczy poziom stropu Kleina wraz z belkami I NP, wymianem i płytami ceglanymi.
    */
   _buildSingleKleinSlabLevel(cfg) {
-    const { levelName, yBottom, yTop, includeVeranda, hasStairOpening } = cfg;
+    const { levelName, yBottom, yTop, includeVeranda, hasStairOpening, isRenovation, showDiff } = cfg;
     const group = new THREE.Group();
     group.name = levelName;
 
@@ -148,10 +156,20 @@ export class FloorKleinBuilder {
     // Pasmo środkowe obok klatki schodowej (część północna Z od -5.85 do wymianu, z otworem klatki po południu)
     const isBasementSlab = levelName === 'Klein_Over_Basement';
     const isGroundSlab = levelName === 'Klein_Over_GroundFloor';
-    const zWestBayEnd = isBasementSlab ? -2.65 : -2.19;
+    // ZMIANA 3: wcięcie w stropie nad piwnicą dla nowych schodów 4-zabiegowych (poszerzony otwór do Z = -2.85 m)
+    const zWestBayEnd = isBasementSlab ? (isRenovation ? -2.85 : -2.65) : -2.19;
     addCeramicBay(-1.10, -0.02, zNorthWallInner, zWestBayEnd);
     addCeramicBay(-0.02, 0.90, zNorthWallInner, zStairTrimmer);
     addCeramicBay(0.90, 2.22, zNorthWallInner, zStairTrimmer);
+
+    // W trybie Diff zaznacz na czerwono wcięcie w stropie nad piwnicą (ZMIANA 3)
+    if (isBasementSlab && showDiff) {
+      const cutGeo = new THREE.BoxGeometry(1.02, yTop - yBottom, 0.24);
+      const cutGhost = new THREE.Mesh(cutGeo, this.mats.diffDemolish);
+      cutGhost.position.set(-0.56, (yBottom + yTop) * 0.5, -2.74);
+      cutGhost.userData.isDiffGhost = true;
+      group.add(cutGhost);
+    }
     // W stropie nad piwnicą przejście sięga Z = -1.35 m, nad parterem podest I piętra Z = -1.73 m (128 cm), nad I p. strych Z = -1.77 m
     const zLandingEnd = isBasementSlab ? -1.35 : isGroundSlab ? -1.73 : -1.77;
     addCeramicBay(0.02, 1.03, zStairTrimmer, zLandingEnd);

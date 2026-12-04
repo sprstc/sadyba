@@ -573,6 +573,24 @@ export class CameraManager {
     };
   }
 
+  /**
+   * Płynny przelot kamery do dowolnego punktu 3D (np. z Modalu Przebudowy lub pina Z1–Z14).
+   */
+  flyTo(camPos, lookAt, duration = 0.85) {
+    if (this.walkMode) {
+      this.setWalkMode(false);
+    }
+    this.controls.autoRotate = false;
+    this.transition = {
+      startPos: this.camera.position.clone(),
+      endPos: new THREE.Vector3(camPos.x, camPos.y, camPos.z),
+      startTarget: this.controls.target.clone(),
+      endTarget: new THREE.Vector3(lookAt.x, lookAt.y, lookAt.z),
+      progress: 0,
+      duration,
+    };
+  }
+
   _activeCapsuleHeight() {
     return this.isCrouching ? CROUCH_HEIGHT : STAND_HEIGHT;
   }
