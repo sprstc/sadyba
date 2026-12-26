@@ -218,6 +218,49 @@
             <button id="btn-sidebar-diff" class="btn-mini" type="button" title="Podświetl wyburzenia na czerwono i nowe elementy na zielono (D)">🔴🟢 Tryb Diff</button>
             <button id="btn-sidebar-pins" class="btn-mini active" type="button" title="Pokaż klikalne znaczniki zmian Z1–Z14 w 3D">📍 Piny Z1–14</button>
           </div>
+          <div class="mt-8">
+            <span class="sub-control-label">Salon i Jadalnia (Parter)</span>
+            <div class="segmented-control mt-4" role="group" aria-label="Układ salonu i jadalni">
+              <button id="btn-layout-b" class="seg-btn active" type="button" title="Wariant B (sugestie): Jadalnia bliżej kuchni przy oknie hp 90, wypoczynek przy oknie HS i tarasie">B: Wypoczynek HS</button>
+              <button id="btn-layout-a" class="seg-btn" type="button" title="Wariant A (bazowy IWO_1.00): Wypoczynek w środku, stół przy oknie HS">A: Stół przy HS</button>
+            </div>
+          </div>
+          <div class="mt-8">
+            <span class="sub-control-label">Jakość i wydajność</span>
+            <div class="segmented-control mt-4" role="group" aria-label="Jakość renderowania">
+              <button id="btn-qual-perf" class="seg-btn" type="button" title="Najwyższy FPS, minimalne zużycie GPU">Szybka</button>
+              <button id="btn-qual-bal" class="seg-btn active" type="button" title="Zbalansowane cienie 2048px i płynny FPS">Optymalna</button>
+              <button id="btn-qual-ultra" class="seg-btn" type="button" title="Pełna ostrość Retina + smugi słoneczne">Ultra</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Heliodon / Symulator Słońca (Warszawa 52.23°N – otwarty domyślnie!) -->
+      <section class="control-group" data-collapsible-section>
+        <div class="slider-header section-toggle-header">
+          <span class="group-title">☀️ Symulator Słońca</span>
+          <div class="header-inline-right">
+            <span id="val-sun-time" class="mono-badge">15:30</span>
+            <button class="btn-section-fold" type="button" aria-label="Zwiń / rozwiń sekcję">▾</button>
+          </div>
+        </div>
+        <div class="section-body">
+          <input id="slider-sun-time" type="range" min="5" max="21" value="15.5" step="0.1" class="arch-slider" aria-label="Godzina (pozycja słońca 52.23°N)" />
+          <div class="slider-scale"><span>5:00 · wschód</span><span>12:30 · płd.</span><span>21:00 · zachód</span></div>
+          <div class="segmented-control mt-6" role="group" aria-label="Pora roku">
+            <button class="seg-btn active" data-sun-season="summer" type="button" title="Lato (21 czerwca, słońce wysoko do 61°)">☀️ Lato</button>
+            <button class="seg-btn" data-sun-season="equinox" type="button" title="Wiosna / Jesień (równonoc, do 38°)">🍂 Równonoc</button>
+            <button class="seg-btn" data-sun-season="winter" type="button" title="Zima (21 grudnia, niskie głębokie słońce do 14°)">❄️ Zima</button>
+          </div>
+          <div class="reno-sidebar-tools mt-6">
+            <button id="btn-sun-play" class="btn-mini" type="button" title="Animuj wędrówkę słońca przez cały dzień">▶ Animuj dzień</button>
+            <button id="btn-ceiling-shadow" class="btn-mini active" type="button" title="Nawet w widoku przekroju z góry sufit rzuca cień, więc słońce wpada WYŁĄCZNIE przez okna">🪟 Cień stropu</button>
+          </div>
+          <div id="sun-telemetry" class="sun-telemetry mt-6">
+            <div id="sun-angles" class="sun-angles mono-text">Wys. 39° · Azymut 239° (W)</div>
+            <div id="sun-zone" class="sun-zone">🌇 Salon, okno HS 432×240, taras i sypialnia</div>
+          </div>
         </div>
       </section>
 
@@ -238,7 +281,7 @@
             <label class="layer-toggle"><input type="checkbox" data-layer="basement" checked /><span class="toggle-box"></span><span class="toggle-name">Podziemie i fundamenty</span></label>
             <label class="layer-toggle"><input type="checkbox" data-layer="interiors" checked /><span class="toggle-box"></span><span class="toggle-name">Wyposażenie wnętrz</span></label>
             <label class="layer-toggle"><input type="checkbox" data-layer="vines" checked /><span class="toggle-box"></span><span class="toggle-name">Winorośl</span></label>
-            <label class="layer-toggle"><input type="checkbox" data-layer="utilityPole" checked /><span class="toggle-box"></span><span class="toggle-name">Słup energetyczny</span></label>
+            <label class="layer-toggle"><input type="checkbox" data-layer="utilityPole" checked /><span class="toggle-box"></span><span class="toggle-name">Słup telekomunikacyjny</span></label>
             <label class="layer-toggle"><input type="checkbox" data-layer="surroundings" checked /><span class="toggle-box"></span><span class="toggle-name">Działka i otoczenie</span></label>
             <label class="layer-toggle"><input type="checkbox" data-layer="dimensions" /><span class="toggle-box"></span><span class="toggle-name">Wymiary działki</span></label>
           </div>
@@ -294,21 +337,6 @@
             <input id="slider-cut-z" type="range" min="-7.8" max="6.5" value="-7.8" step="0.05" class="arch-slider" />
           </div>
           <button id="btn-reset-cuts" class="btn-mini btn-block mt-8" type="button">Wyłącz wszystkie przekroje</button>
-        </div>
-      </section>
-
-      <!-- Heliodon / Oświetlenie słoneczne -->
-      <section class="control-group section-folded" data-collapsible-section>
-        <div class="slider-header section-toggle-header">
-          <span class="group-title">Słońce</span>
-          <div class="header-inline-right">
-            <span id="val-sun-time" class="mono-badge">14:30</span>
-            <button class="btn-section-fold" type="button" aria-label="Zwiń / rozwiń sekcję">▸</button>
-          </div>
-        </div>
-        <div class="section-body">
-          <input id="slider-sun-time" type="range" min="6" max="20" value="14.5" step="0.25" class="arch-slider" aria-label="Godzina (pozycja słońca)" />
-          <div class="slider-scale"><span>6:00 · ulica</span><span>20:00 · ogród</span></div>
         </div>
       </section>
     </div>
@@ -386,6 +414,15 @@
       <button class="btn-cam" data-cam="section" type="button" title="Przekrój jak w operacie 1966">🔪 Przekrój</button>
       <button class="btn-cam" data-cam="stairs" type="button" title="Schody zabiegowe">🪜 Schody</button>
       <button class="btn-cam" data-cam="boiler" type="button" title="Kotłownia w podziemiu">🔥 Kotłownia</button>
+      <span class="cam-strip-sep" aria-hidden="true"></span>
+      <button class="btn-cam btn-cam-interior" data-cam="interior-salon" type="button" title="Wnętrze 3D: Salon z oknem HS 432×240 (poziom oczu + słońce)">🛋️ Salon HS</button>
+      <button class="btn-cam btn-cam-interior" data-cam="interior-kitchen" type="button" title="Wnętrze 3D: Kuchnia z wyspą 3+1 i spiżarnią">🍳 Kuchnia</button>
+      <button class="btn-cam btn-cam-interior" data-cam="interior-bedroom" type="button" title="Wnętrze 3D: Sypialnia Główna + projektor">🛏️ Sypialnia</button>
+      <button class="btn-cam btn-cam-interior" data-cam="interior-wardrobe" type="button" title="Wnętrze 3D: Przeszklona Garderoba U">👗 Garderoba</button>
+      <button class="btn-cam btn-cam-interior" data-cam="interior-bath" type="button" title="Wnętrze 3D: Łazienka (wanna + prysznic walk-in)">🛁 Łazienka</button>
+      <button class="btn-cam btn-cam-interior" data-cam="interior-kids" type="button" title="Wnętrze 3D: Pokój Dziecka 3+">🧸 Dziecięcy</button>
+      <button class="btn-cam btn-cam-interior" data-cam="interior-office" type="button" title="Wnętrze 3D: Ciemne biuro z LED i aparatem na statywie">💻 Biuro LED</button>
+      <span class="cam-strip-sep" aria-hidden="true"></span>
       <button id="btn-autorotate-cam" class="btn-cam" type="button" title="Automatyczny obrót 360° (O)">🔄 360°</button>
     </div>
     <button id="btn-collapse-bottom" class="btn-icon" type="button" title="Zwiń pasek widoków" aria-label="Zwiń pasek widoków">✕</button>

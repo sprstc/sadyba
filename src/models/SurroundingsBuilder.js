@@ -1,8 +1,8 @@
 /**
  * src/models/SurroundingsBuilder.js
  * Otoczenie działki przy działki budowlanej (10.52 × 30.13 m), zjazd do garażu (5.00 m),
- * ogrodzenie frontowe, ulica frontowa z latarnią "grzybkiem", zieleń ogrodowa,
- * słup energetyczny ŻN (do demontażu) oraz architektoniczne linie wymiarowe 3D.
+ * ogrodzenie frontowe, latarnia ogrodowa "grzybek" w narożniku NE działki, ulica frontowa,
+ * słup telekomunikacyjny ŻN na chodniku (do demontażu) oraz architektoniczne linie wymiarowe 3D.
  */
 
 import * as THREE from 'three';
@@ -38,7 +38,7 @@ export class SurroundingsBuilder {
     const streetGroup = this.buildFrontowaStreet();
     surroundingsGroup.add(streetGroup);
 
-    // Słup energetyczny ŻN do demontażu (ze zdjęć w folderze ./słup do demontażu/)
+    // Słup telekomunikacyjny ŻN na chodniku przed ogrodzeniem (do demontażu – ./słup do demontażu/)
     this.buildUtilityPole(utilityPoleGroup);
 
     // Linie wymiarowe 3D i koty wysokościowe
@@ -266,7 +266,12 @@ export class SurroundingsBuilder {
     // 5. Ogrodzenie frontowe wzdłuż ulicy frontowej (X = +10.50 m) oraz ogrodzenia boczne
     this.buildFences(group, signZ, isSouthTwin);
 
-    // 6. Drzewa i krzewy w ogrodzie (Osiedle ogrodowe słynie ze starego drzewostanu)
+    // 6. Latarnia ogrodowa typu "grzybek" w narożniku NE działki Segmentu B (wewnątrz ogrodzenia)
+    if (!isSouthTwin) {
+      this.buildGardenLamp(group);
+    }
+
+    // 7. Drzewa i krzewy w ogrodzie (Osiedle ogrodowe słynie ze starego drzewostanu)
     this.buildGardenVegetation(group, signZ);
 
     return group;
@@ -404,7 +409,67 @@ export class SurroundingsBuilder {
   }
 
   /**
-   * Ulica frontowa: chodnik z płyt betonowych, krawężnik, jezdnia asfaltowa i latarnia "grzybek"
+   * Latarnia ogrodowa typu "grzybek" stojąca wewnątrz działki (w narożniku NE, na północ od chodnika wejściowego)
+   */
+  buildGardenLamp(group) {
+    const m = this.materials;
+    const { x, z, height } = PLOT_SPEC.GARDEN_LAMP_2026;
+
+    const lampGroup = new THREE.Group();
+    lampGroup.position.set(x, 0, z);
+    lampGroup.name = 'Latarnia ogrodowa "grzybek" (narożnik NE działki)';
+
+    // Dolna poszerzona tuleja cokołowa słupka (0..0.80 m)
+    const baseSleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.052, 0.062, 0.80, 12),
+      m.get('steelRailing')
+    );
+    baseSleeve.position.y = 0.40;
+    baseSleeve.castShadow = true;
+    baseSleeve.userData.isObstacleCollider = true;
+    lampGroup.add(baseSleeve);
+
+    // Smukły metalowy słupek główny (0.80..height-0.30 m)
+    const shaftH = height - 1.10;
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.044, shaftH, 12),
+      m.get('steelRailing')
+    );
+    shaft.position.y = 0.80 + shaftH * 0.5;
+    shaft.castShadow = true;
+    shaft.userData.isObstacleCollider = true;
+    lampGroup.add(shaft);
+
+    // Kielich oprawy pod kloszem
+    const collar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.088, 0.048, 0.09, 14),
+      m.get('steelRailing')
+    );
+    collar.position.y = height - 0.28;
+    lampGroup.add(collar);
+
+    // Stożkowy mleczny klosz rozpraszający światło
+    const diffuser = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.165, 0.088, 0.19, 16),
+      m.get('ledWarmGlow')
+    );
+    diffuser.position.y = height - 0.15;
+    lampGroup.add(diffuser);
+
+    // Płaski metalowy daszek "grzybek"
+    const cap = new THREE.Mesh(
+      new THREE.ConeGeometry(0.36, 0.11, 20),
+      m.get('steelRailing')
+    );
+    cap.position.y = height - 0.01;
+    cap.castShadow = true;
+    lampGroup.add(cap);
+
+    group.add(lampGroup);
+  }
+
+  /**
+   * Ulica frontowa: chodnik z płyt betonowych, krawężnik i jezdnia asfaltowa
    */
   buildFrontowaStreet() {
     const group = new THREE.Group();
@@ -437,105 +502,114 @@ export class SurroundingsBuilder {
     road.receiveShadow = true;
     group.add(road);
 
-    // Kultowa warszawska latarnia uliczna OŻk "grzybek" (widoczna na zdjęciu frontowym)
-    const lampGroup = new THREE.Group();
-    const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.07, 0.11, 4.6, 12),
-      m.get('concrete')
-    );
-    pole.position.y = 2.3;
-    pole.castShadow = true;
-    pole.userData.isObstacleCollider = true;
-    lampGroup.add(pole);
-
-    const cap = new THREE.Mesh(
-      new THREE.ConeGeometry(0.42, 0.24, 16),
-      m.get('zincSheet')
-    );
-    cap.position.y = 4.72;
-    lampGroup.add(cap);
-
-    const bulb = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.14, 0.18, 12),
-      new THREE.MeshStandardMaterial({
-        color: 0xfff3cc,
-        emissive: 0xffd27d,
-        emissiveIntensity: 0.7,
-      })
-    );
-    bulb.position.y = 4.55;
-    lampGroup.add(bulb);
-
-    lampGroup.position.set(12.20, 0, -6.40);
-    lampGroup.name = 'Latarnia uliczna OŻk (ulica frontowa)';
-    group.add(lampGroup);
-
     return group;
   }
 
   /**
-   * Betonowy słup energetyczny ŻN z przyłączem napowietrznym (udokumentowany w ./słup do demontażu/)
+   * Betonowy ażurowy słup telekomunikacyjny ŻN na chodniku przed ogrodzeniem (udokumentowany w ./słup do demontażu/)
    */
   buildUtilityPole(group) {
     const m = this.materials;
-    const xPole = 10.35;
-    const zPole = -2.55;
-    const hPole = 8.80;
+    const { x: xPole, z: zPole, height: hPole } = PLOT_SPEC.UTILITY_POLE_2026;
 
-    // Ażurowy słup żelbetowy ŻN
-    const mainLeg = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, hPole, 0.16),
-      m.get('concrete')
-    );
-    mainLeg.position.set(xPole, hPole / 2, zPole);
-    mainLeg.castShadow = true;
-    mainLeg.name = 'Słup energetyczny ŻN (do demontażu)';
-    mainLeg.userData.isObstacleCollider = true;
-    group.add(mainLeg);
+    // Ażurowy słup żelbetowy ŻN (dwie zbieżne podłużnice po stronie N/S z otworami przelotowymi w osi E-W)
+    const halfSpanBottom = 0.115;
+    const halfSpanTop = 0.068;
+    const tiltAngle = Math.atan2(halfSpanBottom - halfSpanTop, hPole);
+    const legLen = Math.hypot(hPole, halfSpanBottom - halfSpanTop);
+    const halfSpanMid = (halfSpanBottom + halfSpanTop) * 0.5;
 
-    // Szczudło betonowe przyziemne
-    const baseStump = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 1.80, 0.24),
-      m.get('concrete')
-    );
-    baseStump.position.set(xPole, 0.90, zPole + 0.12);
-    baseStump.userData.isObstacleCollider = true;
-    group.add(baseStump);
-
-    // Żółta opaska ostrzegawcza
-    const warningBand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.35, 0.18),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 })
-    );
-    warningBand.position.set(xPole, 1.65, zPole);
-    group.add(warningBand);
-
-    // Poprzecznik stalowy z izolatorami ceramicznymi na szczycie
-    const crossArm = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.08, 1.40),
-      m.get('steelGalvanized')
-    );
-    crossArm.position.set(xPole, hPole - 0.35, zPole);
-    group.add(crossArm);
-
-    for (const iz of [-0.55, -0.18, 0.18, 0.55]) {
-      const insulator = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.05, 0.16, 10),
-        m.get('windowFrame')
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, legLen, 0.055),
+        m.get('concrete')
       );
-      insulator.position.set(xPole, hPole - 0.24, zPole + iz);
-      group.add(insulator);
+      leg.position.set(xPole, hPole * 0.5, zPole + side * halfSpanMid);
+      leg.rotation.x = -side * tiltAngle;
+      leg.castShadow = true;
+      leg.receiveShadow = true;
+      leg.name = 'Słup telekomunikacyjny ŻN (chodnik poza działką)';
+      leg.userData.isObstacleCollider = true;
+      group.add(leg);
     }
 
-    // Przewód przyłącza napowietrznego (ze słupa do stojaka dachowego/elewacji budynku)
-    const pStart = new THREE.Vector3(xPole, hPole - 0.20, zPole);
-    const pEnd = new THREE.Vector3(5.35, ELEVATIONS.atticFloor + 0.45, -3.65);
+    // Poprzeczki żelbetowe łączące podłużnice (tworzące charakterystyczne prostokątne otwory słupa ŻN)
+    for (let yRung = 0.35; yRung <= hPole - 0.15; yRung += 0.56) {
+      const t = yRung / hPole;
+      const spanZ = 2 * (halfSpanBottom * (1 - t) + halfSpanTop * t);
+      const rung = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.11, spanZ),
+        m.get('concrete')
+      );
+      rung.position.set(xPole, yRung, zPole);
+      rung.castShadow = true;
+      group.add(rung);
+    }
+
+    // Skrzynka rozdzielcza telekomunikacyjna (OSDL 295) ze zwojem zapasu kabla światłowodowego na wys. ~4.0 m
+    const fiberBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.32, 0.28),
+      m.get('windowFrame')
+    );
+    fiberBox.position.set(xPole + 0.14, 4.05, zPole);
+    fiberBox.castShadow = true;
+    group.add(fiberBox);
+
+    const fiberCoil = new THREE.Mesh(
+      new THREE.TorusGeometry(0.32, 0.022, 8, 22),
+      m.get('steelRailing')
+    );
+    fiberCoil.position.set(xPole + 0.11, 4.05, zPole);
+    fiberCoil.rotation.y = Math.PI / 2;
+    group.add(fiberCoil);
+
+    // Stalowy wspornik (trójkątna rama pomocnicza po stronie północnej pod poprzecznikiem)
+    const bracketTop = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.05, 1.05),
+      m.get('steelRailing')
+    );
+    bracketTop.position.set(xPole, hPole - 1.35, zPole - 0.42);
+    group.add(bracketTop);
+
+    const bStart = new THREE.Vector3(xPole, hPole - 2.05, zPole - 0.06);
+    const bEnd = new THREE.Vector3(xPole, hPole - 1.35, zPole - 0.90);
+    const bDir = new THREE.Vector3().subVectors(bEnd, bStart);
+    const bracketBrace = new THREE.Mesh(
+      new THREE.BoxGeometry(0.045, bDir.length(), 0.045),
+      m.get('steelRailing')
+    );
+    bracketBrace.position.addVectors(bStart, bEnd).multiplyScalar(0.5);
+    bracketBrace.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bDir.normalize());
+    group.add(bracketBrace);
+
+    // Podwójny poprzecznik stalowy z izolatorami ceramicznymi na szczycie (wzdłuż ulicy)
+    for (const dx of [-0.09, 0.09]) {
+      const crossArm = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.06, 1.45),
+        m.get('steelRailing')
+      );
+      crossArm.position.set(xPole + dx, hPole - 0.26, zPole);
+      group.add(crossArm);
+
+      for (const iz of [-0.62, -0.38, -0.16, 0.16, 0.38, 0.62]) {
+        const insulator = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.032, 0.042, 0.13, 10),
+          m.get('windowFrame')
+        );
+        insulator.position.set(xPole + dx, hPole - 0.16, zPole + iz);
+        group.add(insulator);
+      }
+    }
+
+    // Przewód przyłącza napowietrznego (ze słupa na chodniku do narożnika NE budynku pod okapem)
+    const pStart = new THREE.Vector3(xPole - 0.08, hPole - 0.20, zPole + 0.35);
+    const pEnd = new THREE.Vector3(5.48, ELEVATIONS.atticFloor + 0.05, -6.02);
     const cableDir = new THREE.Vector3().subVectors(pEnd, pStart);
     const cableLen = cableDir.length();
     const cableMid = new THREE.Vector3().addVectors(pStart, pEnd).multiplyScalar(0.5);
 
     const cable = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.015, 0.015, cableLen, 6),
+      new THREE.CylinderGeometry(0.014, 0.014, cableLen, 6),
       m.get('steelRailing')
     );
     cable.position.copy(cableMid);

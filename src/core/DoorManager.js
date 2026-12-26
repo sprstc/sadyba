@@ -29,6 +29,7 @@ export class DoorManager {
     this.doors = [];
     this.savedStates = new Map(); // klucz: `${segment}:${groupKey}` -> boolean
     this.raycaster = new THREE.Raycaster();
+    this.activeAnimatingCount = 0;
   }
 
   setSoundEngine(soundEngine) {
@@ -184,9 +185,37 @@ export class DoorManager {
   }
 
   /**
+   * Zwraca wszystkie siatki skrzydeł widocznych drzwi do raycastingu w trybie Orbit (kliknięcie myszą).
+   */
+  getAllDoorMeshes() {
+    const meshes = [];
+    for (let i = 0; i < this.doors.length; i++) {
+      const door = this.doors[i];
+      for (let m = 0; m < door.allMeshes.length; m++) {
+        if (door.allMeshes[m].visible) meshes.push(door.allMeshes[m]);
+      }
+    }
+    return meshes;
+  }
+
+  /**
+   * Znajduje logiczny obiekt drzwi po klikniętej siatce skrzydła.
+   */
+  findDoorByMesh(mesh) {
+    if (!mesh) return null;
+    for (let i = 0; i < this.doors.length; i++) {
+      if (this.doors[i].allMeshes.includes(mesh)) {
+        return this.doors[i];
+      }
+    }
+    return null;
+  }
+
+  /**
    * Aktualizuje animację zawiasów oraz opcjonalne automatyczne otwieranie drzwi przed graczem.
    */
   update(dt, playerPos, walkActive = false) {
+    this.activeAnimatingCount = 0;
     if (this.doors.length === 0) return;
 
     const now = performance.now();
@@ -225,10 +254,12 @@ export class DoorManager {
           leaf.currentAngle += diff * alpha;
           leaf.pivot.rotation.y = leaf.currentAngle;
           leaf.pivot.updateMatrixWorld(true);
+          this.activeAnimatingCount++;
         } else if (leaf.currentAngle !== target) {
           leaf.currentAngle = target;
           leaf.pivot.rotation.y = target;
           leaf.pivot.updateMatrixWorld(true);
+          this.activeAnimatingCount++;
         }
       }
     }

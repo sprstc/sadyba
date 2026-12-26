@@ -177,10 +177,16 @@ export const PLOT_SPEC = {
     z: -7.8,
   },
   UTILITY_POLE_2026: {
-    // Betonowy słup rozkraczny linii napowietrznej nn przy ogrodzeniu frontowym („słup do demontażu”)
-    x: 10.35,
-    z: -1.45,
-    height: 9.2,
+    // Betonowy słup ażurowy ŻN linii telekomunikacyjnej na chodniku przed północnym przęsłem ogrodzenia („słup do demontażu”)
+    x: 10.80,
+    z: -9.65,
+    height: 8.80,
+  },
+  GARDEN_LAMP_2026: {
+    // Latarnia ogrodowa typu „grzybek” w północno-wschodnim narożniku działki (wewnątrz ogrodzenia, na północ od chodnika wejściowego)
+    x: 9.35,
+    z: -8.60,
+    height: 2.75,
   },
 };
 

@@ -13,10 +13,13 @@
 import * as THREE from 'three';
 import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC } from '../data/houseSpec.js';
 import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js';
+import { InteriorDesignBuilder } from './InteriorDesignBuilder.js';
 
 export class BuildingBuilder {
   constructor(materialsManager) {
+    this.materialsManager = materialsManager;
     this.mats = materialsManager.materials;
+    this.interiorDesign = new InteriorDesignBuilder(materialsManager);
   }
 
   /**
@@ -152,17 +155,19 @@ export class BuildingBuilder {
     };
 
     if (isReno) {
-      // ZMIANA 7.1: Jednolita nowa posadzka z ogrzewaniem podłogowym (Salon + Weranda + Otwarta Kuchnia + Hol)
-      const floorMat = this._matNew(this.mats.modernOakFloor);
+      // ZMIANA 7.1: Jednolita nowa posadzka dębowa (klepka / ogrzewanie podłogowe) + płytki gorseciki w wiatrołapie i WC!
+      const floorMat = this._matNew(this.mats.oakParquet);
       // Połączony salon z dawną werandą (bez progu!)
       addFloorTile(xVeranda + 0.25, -1.10, -5.75, -0.38, floorMat);
-      // Trakt frontowy (otwarta kuchnia z jadalnią)
-      addFloorTile(1.05, 5.12, -5.70, -0.38, floorMat);
+      // Trakt frontowy (otwarta kuchnia z wyspą) + WC gościnne w gorsecikach (X: +1.08..+2.05, Z: -2.08..-0.38 – wyrównane z lodówką!)
+      addFloorTile(1.05, 5.12, -5.70, -2.08, floorMat);
+      addFloorTile(2.05, 5.12, -2.08, -0.38, floorMat);
+      addFloorTile(1.08, 2.05, -2.08, -0.38, this._matNew(this.mats.gorsecikiTile));
       // Otwarty hol wokół schodów (z otworem nad schodami piwnicznymi X: -0.95..+0.02, Z: -2.85..-0.38)
       addFloorTile(-1.10, 1.05, -5.20, -2.85, floorMat);
       addFloorTile(0.02, 1.05, -2.85, -1.35, floorMat);
-      // Posadzka przebudowanego wiatrołapu (ZMIANA 8)
-      addFloorTile(-0.45, 1.50, -7.25, -5.20, this._matNew(this.mats.terrazzo));
+      // Posadzka przebudowanego wiatrołapu w płytkach gorsecikach (ZMIANA 8)
+      addFloorTile(-0.45, 1.50, -7.25, -5.20, this._matNew(this.mats.gorsecikiTile));
     } else {
       // Salon (klepka dębowa w jodełkę)
       addFloorTile(-5.15, -1.10, -5.70, -0.38, this.mats.oakParquet);
@@ -420,7 +425,7 @@ export class BuildingBuilder {
         ],
       });
 
-      // 2) ZMIANA 8: Wewnętrzna ściana nowego wiatrołapu (Z = -5.20 m, X: -0.45..+1.50) z drzwiami 80×206 do holu
+      // 2) ZMIANA 8: Wewnętrzna ściana nowego wiatrołapu (Z = -5.20 m, X: -0.45..+1.50) z PRZESZKLONYMI drzwiami do holu!
       this._buildWall(group, {
         axis: 'X',
         fixedCoord: -5.20,
@@ -429,12 +434,12 @@ export class BuildingBuilder {
         end: 1.50,
         yBottom: y0,
         yTop: y1,
-        material: this._matNew(this.mats.gkDrywall),
+        material: this._matNew(this.mats.parisianWall),
         openings: [
-          { cMin: 0.45, cMax: 1.25, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
+          { cMin: 0.35, cMax: 1.35, yMin: y0, yMax: y0 + 2.10, type: 'vestibuleInnerDoor' },
         ],
       });
-      // Ścianki boczne wewnętrznej części wiatrołapu (X = -0.45 i X = +1.50, Z: -5.70..-5.20)
+      // Ścianki boczne wewnętrznej części wiatrołapu (ciągła szafa bez przerwy 36 cm!)
       this._buildWall(group, {
         axis: 'Z',
         fixedCoord: -0.45,
@@ -443,7 +448,7 @@ export class BuildingBuilder {
         end: -5.20,
         yBottom: y0,
         yTop: y1,
-        material: this._matNew(this.mats.gkDrywall),
+        material: this._matNew(this.mats.parisianWall),
         openings: [],
       });
       this._buildWall(group, {
@@ -454,33 +459,79 @@ export class BuildingBuilder {
         end: -5.20,
         yBottom: y0,
         yTop: y1,
-        material: this._matNew(this.mats.gkDrywall),
+        material: this._matNew(this.mats.parisianWall),
         openings: [],
       });
 
-      // 3) ZMIANA 9 & 12: Kompaktowa zabudowa klatki schodowej (drzwi 80×206 zejścia do piwnicy, reszta otwarta na kuchnię i jadalnię!)
+      // 3) ZMIANA 9 & 12: Zabudowa zejścia do piwnicy + TOALETA GOŚCINNA (Z: -2.08..-0.38, w 100% wyrównana z lodówką dwuskrzydłową!)
       this._buildWall(group, {
         axis: 'X',
-        fixedCoord: -1.35,
+        fixedCoord: -1.48,
         thickness: 0.12,
         start: 0.02,
         end: 1.08,
         yBottom: y0,
         yTop: y1,
-        material: this._matNew(this.mats.gkDrywall),
+        material: this._matNew(this.mats.parisianWall),
         openings: [
-          { cMin: 0.16, cMax: 0.96, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
+          {
+            cMin: 0.14,
+            cMax: 0.94,
+            yMin: y0,
+            yMax: y0 + 2.06,
+            type: 'hingedDoor',
+            id: 'gf-bsm-reno',
+            label: 'Drzwi zejścia do piwnicy',
+            openAngle: 1.45,
+            initialOpen: false,
+          },
         ],
       });
+      // Północna ścianka WC (Z = -2.08 m, równa z frontem/bokiem lodówki dwuskrzydłowej – brak narożnika 44 cm!)
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -2.08,
+        thickness: 0.12,
+        start: 1.08,
+        end: 2.05,
+        yBottom: y0,
+        yTop: y1,
+        material: this._matNew(this.mats.parisianWall),
+        openings: [
+          {
+            cMin: 1.16,
+            cMax: 1.96,
+            yMin: y0,
+            yMax: y0 + 2.06,
+            type: 'hingedDoor',
+            id: 'gf-wc-reno',
+            label: 'Drzwi WC gościnnego',
+            openAngle: 1.45,
+            initialOpen: false,
+          },
+        ],
+      });
+      // Ścianka dzieląca klatkę schodową od WC (X = +1.08) oraz ścianka wschodnia WC (X = +2.05, oparcie dla lodówki!)
       this._buildWall(group, {
         axis: 'Z',
         fixedCoord: 1.08,
         thickness: 0.12,
-        start: -1.35,
+        start: -2.08,
         end: zSouth - tExt,
         yBottom: y0,
         yTop: y1,
-        material: this._matNew(this.mats.gkDrywall),
+        material: this._matNew(this.mats.parisianWall),
+        openings: [],
+      });
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: 2.05,
+        thickness: 0.12,
+        start: -2.08,
+        end: zSouth - tExt,
+        yBottom: y0,
+        yTop: y1,
+        material: this._matNew(this.mats.parisianWall),
         openings: [],
       });
 
@@ -488,11 +539,9 @@ export class BuildingBuilder {
       this._addDemolishGhost(group, 0.12, y1 - y0, 3.25, 1.05, (y0 + y1) * 0.5, -4.075, 'SciankaPokojuFront_Z9');
       this._addDemolishGhost(group, 4.07, y1 - y0, 0.12, 3.08, (y0 + y1) * 0.5, -2.45, 'SciankaKuchniaPokoj_Z9');
       this._addDemolishGhost(group, 0.12, y1 - y0, 1.10, 1.95, (y0 + y1) * 0.5, -1.90, 'SciankaDrzwiKuchni_Z9');
-      this._addDemolishGhost(group, 0.12, y1 - y0, 0.97, 2.22, (y0 + y1) * 0.5, -0.865, 'SciankaWCParter_Z9');
-      this._addDemolishGhost(group, 1.20, y1 - y0, 0.10, 1.62, (y0 + y1) * 0.5, -1.35, 'FrontWCParter_Z9');
 
-      // 4) Nowoczesne wyposażenie parteru (narożnik salonowy, ściana TV, otwarta kuchnia + jadalnia)
-      this._buildRenovatedGroundInteriors(interiorsGroup, y0);
+      // 4) Hiperrealistyczne wyposażenie parteru wg projektu funkcjonalnego (Wariant B domyślny lub Wariant A)
+      this.interiorDesign.buildGroundFloorInteriors(interiorsGroup, y0, y1, options);
     } else {
       // STAN ISTNIEJĄCY (1966 / 1955)
       this._buildWall(group, {
@@ -660,19 +709,12 @@ export class BuildingBuilder {
     };
 
     if (isReno) {
-      // Posadzki I piętra po przebudowie (dokładnie wg rzutu wykonawczego I piętra):
-      // 1. Pełnoszerokościowa Sypialnia Główna Zachodnia (X: -5.15..-1.03, Z: -5.70..-0.38)
-      addFloorTile(-5.15, -1.03, -5.70, -0.38, this.mats.oakParquet);
-      // 2. Garderoba en-suite (X: -1.03..+0.95, Z: -5.70..-4.02) + Sypialnia Wschodnia (L-układ)
-      addFloorTile(-1.03, 5.12, -5.70, -4.02, this.mats.oakParquet);
-      addFloorTile(1.95, 5.12, -4.02, -2.25, this.mats.oakParquet);
-      // 3. Korytarz 120 cm (X: -1.03..+1.95, Z: -4.02..-2.78) + poszerzenie przed drzwiami łazienki i sypialni (X: +1.03..+1.95, Z: -2.78..-2.25)
-      addFloorTile(-1.03, 1.95, -4.02, -2.78, this.mats.oakParquet);
-      addFloorTile(1.03, 1.95, -2.78, -2.25, this.mats.oakParquet);
-      // Podest przy wyjściu ze schodów (X: +0.02..+1.03, Z: -2.78..-1.73)
-      addFloorTile(0.02, 1.03, -2.78, -1.73, this.mats.oakParquet);
-      // 4. Powiększona Łazienka I piętra (X: +1.03..+5.12, Z: -2.25..-0.38)
-      addFloorTile(1.03, 5.12, -2.25, -0.38, this._matNew(this.mats.verandaMosaic));
+      // Posadzki I piętra wg docelowej koncepcji z e-maili (Sypialnia + przeszklona Garderoba U + Łazienka w gorsecikach + Pralnia + Pokój Dziecka 3+)
+      addFloorTile(-5.15, -1.03, -5.70, -0.38, this.mats.oakParquet); // Sypialnia Główna + przeszklona Garderoba U
+      addFloorTile(-1.03, 5.12, -5.70, -2.85, this.mats.oakParquet);  // Korytarz północny + Pokój Dziecka 3+
+      addFloorTile(0.02, 1.98, -2.85, -1.86, this.mats.oakParquet);   // Korytarz przy schodach
+      addFloorTile(1.03, 1.98, -1.86, -0.38, this._matNew(this.mats.gorsecikiTile)); // Zamknięta Pralnia (Pralka + suszarka)
+      addFloorTile(1.98, 5.12, -2.85, -0.38, this._matNew(this.mats.gorsecikiTile)); // Powiększona Łazienka (wanna + prysznic + WC)
     } else {
       addFloorTile(-5.15, -1.03, -5.70, -0.38, this.mats.oakParquet);
       addFloorTile(-1.03, 0.02, -5.70, -3.085, this.mats.oakParquet);
@@ -757,12 +799,9 @@ export class BuildingBuilder {
 
     // ŚCIANY WEWNĘTRZNE I PIĘTRA
     if (isReno) {
-      const partMat = this._matNew(this.mats.gkDrywall);
+      const partMat = this._matNew(this.mats.parisianWall);
 
-      // 1) Główna ściana poprzeczna na X = -1.03 m (oddzielająca pełnoszerokościową Sypialnię Główną od klatki, korytarza i garderoby):
-      //    - przy klatce (Z: -2.78..-0.38): pełna,
-      //    - w korytarzu 120 cm (Z: -4.02..-2.78): drzwi 80×206 PR do Sypialni Głównej,
-      //    - w garderobie (Z: -5.70..-4.02): drzwi 80×206 PR z Sypialni Głównej do prywatnej Garderoby!
+      // 1) Główna ściana poprzeczna na X = -1.03 m (oddzielająca Sypialnię Główną i Garderobę od klatki i korytarza)
       this._buildWall(group, {
         axis: 'Z',
         fixedCoord: -1.03,
@@ -771,81 +810,223 @@ export class BuildingBuilder {
         end: zSouth - tExt,
         yBottom: y0,
         yTop: y1,
-        material: this.mats.interiorWall,
+        material: this.mats.parisianWall,
         openings: [
-          { cMin: -5.25, cMax: -4.45, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
-          { cMin: -3.75, cMax: -2.95, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
+          {
+            cMin: -3.55,
+            cMax: -2.75,
+            yMin: y0,
+            yMax: y0 + 2.06,
+            type: 'hingedDoor',
+            id: 'f1-master-door',
+            label: 'Drzwi Sypialni Głównej',
+            openAngle: 1.42,
+            initialOpen: false,
+          },
         ],
       });
 
-      // 2) Ściana podłużna północna korytarza (Z = -4.02 m, X: -1.03..+1.95 m) — oddziela korytarz (120 cm) od Garderoby i wnęki Sypialni Wschodniej
-      this._buildWall(group, {
-        axis: 'X',
-        fixedCoord: -4.02,
-        thickness: tPart,
-        start: -1.03,
-        end: 1.95,
-        yBottom: y0,
-        yTop: y1,
-        material: partMat,
-        openings: [],
-      });
+      // 2) PRZESZKLONA ŚCIANA LOFTOWA GARDEROBY EN-SUITE Z OTWIERANYMI SZKLANYMI DRZWIAMI (Z = -3.75 m, X: -5.15..-1.03 m)
+      //    Przepuszcza światło dzienne z północnego okna hp 90 wprost do Sypialni Głównej!
+      const glassFrameMat = this._matNew(this.mats.hsFrameDark, true);
+      const yGlassTop = y0 + 2.38;
+      const doorH = 2.34;
+      const doorYMid = y0 + 0.04 + doorH * 0.5;
+      // Nadproże nad przeszkleniem (miejsce na kasetę ekranu projekcyjnego!)
+      const header = new THREE.Mesh(
+        new THREE.BoxGeometry(4.12, y1 - yGlassTop, 0.10),
+        partMat
+      );
+      header.position.set(-3.09, yGlassTop + (y1 - yGlassTop) * 0.5, -3.75);
+      header.userData.isWallCollider = true;
+      group.add(header);
+      // Górna belka ramy loftowej
+      const loftRailTop = new THREE.Mesh(new THREE.BoxGeometry(4.12, 0.05, 0.065), glassFrameMat);
+      loftRailTop.position.set(-3.09, yGlassTop - 0.02, -3.75);
+      group.add(loftRailTop);
 
-      // 3) Ściana wschodnia Garderoby (X = +0.95 m, Z: -5.70..-4.02 m) — oddziela Garderobę od Sypialni Wschodniej
+      // Helper do budowy stałej witryny bocznej (za bocznymi skrzydłami szaf garderoby)
+      const addLoftSidelight = (x1, x2) => {
+        const sw = Math.abs(x2 - x1);
+        const xc = (x1 + x2) * 0.5;
+        const sideGrp = new THREE.Group();
+        sideGrp.position.set(xc, doorYMid, -3.75);
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(sw - 0.08, doorH - 0.08, 0.018), this.mats.loftGlass);
+        pane.userData.isGlassPane = true;
+        pane.userData.isWindowCollider = true;
+        const postL = new THREE.Mesh(new THREE.BoxGeometry(0.045, doorH, 0.055), glassFrameMat);
+        postL.position.x = -sw * 0.5 + 0.0225;
+        const postR = new THREE.Mesh(new THREE.BoxGeometry(0.045, doorH, 0.055), glassFrameMat);
+        postR.position.x = sw * 0.5 - 0.0225;
+        const botRail = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.045, 0.055), glassFrameMat);
+        botRail.position.y = -doorH * 0.5 + 0.0225;
+        sideGrp.add(pane, postL, postR, botRail);
+        for (const ty of [-0.42, 0.32]) {
+          const trans = new THREE.Mesh(new THREE.BoxGeometry(sw - 0.06, 0.026, 0.042), glassFrameMat);
+          trans.position.y = ty;
+          sideGrp.add(trans);
+        }
+        group.add(sideGrp);
+      };
+      addLoftSidelight(-5.15, -3.80);
+      addLoftSidelight(-2.38, -1.03);
+
+      // DWIE INTERAKTYWNE OTWIERANE SZKLANE DRZWI DO GARDEROBY (X: -3.80..-2.38, otwierane do wnętrza garderoby -Z!)
+      // Kliknij dowolne skrzydło w trybie Orbit lub podejdź / wciśnij [E] w trybie Spaceru!
+      const leafW = 0.695;
+      const markWardrobeDoor = (pivot, doorDef) => {
+        pivot.userData.doorDef = doorDef;
+        pivot.traverse((c) => {
+          if (c !== pivot && c.isMesh) {
+            c.userData.isInteractiveDoor = true;
+          }
+        });
+      };
+      for (const side of [-1, 1]) {
+        // side = -1 -> zawias zachodni (-3.80), skrzydło rośnie w +X, openAngle = +1.48 (otwarcie na północ -Z do garderoby!)
+        // side = +1 -> zawias wschodni (-2.38), skrzydło rośnie w -X, openAngle = -1.48 (otwarcie na północ -Z do garderoby!)
+        const dir = -side; // +1 dla zachodniego, -1 dla wschodniego
+        const hingeX = side < 0 ? -3.80 : -2.38;
+        const pivot = new THREE.Group();
+        pivot.position.set(hingeX, doorYMid, -3.75);
+
+        const gPane = new THREE.Mesh(
+          new THREE.BoxGeometry(leafW - 0.07, doorH - 0.09, 0.018),
+          this.mats.loftGlass
+        );
+        gPane.position.x = dir * leafW * 0.5;
+        gPane.userData.isGlassPane = true;
+
+        const topR = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.042, 0.045), glassFrameMat);
+        topR.position.set(dir * leafW * 0.5, doorH * 0.5 - 0.021, 0);
+        const botR = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.048, 0.045), glassFrameMat);
+        botR.position.set(dir * leafW * 0.5, -doorH * 0.5 + 0.024, 0);
+        const stileHinge = new THREE.Mesh(new THREE.BoxGeometry(0.038, doorH, 0.045), glassFrameMat);
+        stileHinge.position.x = dir * 0.019;
+        const stileLatch = new THREE.Mesh(new THREE.BoxGeometry(0.038, doorH, 0.045), glassFrameMat);
+        stileLatch.position.x = dir * (leafW - 0.019);
+
+        // Szprosy loftowe poziome
+        for (const ty of [-0.42, 0.32]) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.05, 0.024, 0.036), glassFrameMat);
+          bar.position.set(dir * leafW * 0.5, ty, 0);
+          pivot.add(bar);
+        }
+
+        // Smukły mosiężny pochwyt obustronny (sygnał wizualny otwieranych drzwi!)
+        const pull = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.34, 0.095), this.mats.brushedBrass);
+        pull.position.set(dir * (leafW - 0.065), -0.08, 0);
+
+        pivot.add(gPane, topR, botR, stileHinge, stileLatch, pull);
+        markWardrobeDoor(pivot, {
+          id: side < 0 ? 'f1-wardrobe-glass-W' : 'f1-wardrobe-glass-E',
+          pairId: 'f1-wardrobe-glass',
+          label: 'Szklane drzwi garderoby',
+          closedAngle: 0,
+          openAngle: dir * 1.48,
+          initialOpen: false,
+          materialType: 'glass',
+        });
+        group.add(pivot);
+      }
+
+      // 3) Ściana wschodnia korytarza / zachodnia Pokoju Dziecka 3+ (X = +1.98 m, Z: -5.70..-2.85 m) z drzwiami 80×206
       this._buildWall(group, {
         axis: 'Z',
-        fixedCoord: 0.95,
+        fixedCoord: 1.98,
         thickness: tPart,
         start: zNorth + tExt,
-        end: -4.02,
+        end: -2.85,
+        yBottom: y0,
+        yTop: y1,
+        material: partMat,
+        openings: [
+          {
+            cMin: -3.75,
+            cMax: -2.95,
+            yMin: y0,
+            yMax: y0 + 2.06,
+            type: 'hingedDoor',
+            id: 'f1-kids-door',
+            label: 'Drzwi Pokoju Dziecka',
+            openAngle: -1.42,
+            initialOpen: false,
+          },
+        ],
+      });
+
+      // 4) Ściana oddzielająca powiększoną Łazienkę od Pokoju Dziecka 3+ (Z = -2.85 m, X: +1.98..+5.12 m)
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: -2.85,
+        thickness: tPart,
+        start: 1.98,
+        end: xFront - tExt,
         yBottom: y0,
         yTop: y1,
         material: partMat,
         openings: [],
       });
 
-      // 4) Ściana wschodnia korytarza z drzwiami 80×206 PR do Sypialni Wschodniej (X = +1.95 m, Z: -4.02..-2.25 m)
+      // 5) Ściana zachodnia powiększonej Łazienki (X = +1.98 m, Z: -2.85..-0.38 m) z drzwiami 80×206 z korytarza
       this._buildWall(group, {
         axis: 'Z',
-        fixedCoord: 1.95,
+        fixedCoord: 1.98,
         thickness: tPart,
-        start: -4.02,
-        end: -2.25,
+        start: -2.85,
+        end: zSouth - tExt,
         yBottom: y0,
         yTop: y1,
         material: partMat,
         openings: [
-          { cMin: -3.45, cMax: -2.65, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
+          {
+            cMin: -2.72,
+            cMax: -1.92,
+            yMin: y0,
+            yMax: y0 + 2.06,
+            type: 'hingedDoor',
+            id: 'f1-bath-reno',
+            label: 'Drzwi Łazienki I piętra',
+            openAngle: -1.42,
+            initialOpen: false,
+          },
         ],
       });
 
-      // 5) Ściana wschodnia klatki schodowej / zachodnia powiększonej Łazienki (X = +1.03 m, Z: -2.25..-0.38 m)
+      // 6) ZAMKNIĘTA PRALNIA / POMIESZCZENIE GOSPODARCZE (Pralka + suszarka + suszarka sufitowa, X: +1.03..+1.98, Z: -1.86..-0.38)
+      //    Ścianka zachodnia od klatki schodowej (X = +1.03) + przednia ścianka zamykająca (Z = -1.86) z drzwiami 80×206!
       this._buildWall(group, {
         axis: 'Z',
         fixedCoord: 1.03,
         thickness: tPart,
-        start: -2.25,
+        start: -1.86,
         end: zSouth - tExt,
         yBottom: y0,
         yTop: y1,
         material: partMat,
         openings: [],
       });
-
-      // 6) Ściana północna powiększonej Łazienki (Z = -2.25 m, X: +1.03..+5.12 m):
-      //    - na odcinku korytarza (X: +1.03..+1.95): drzwi 80×206 PR otwierane do wnętrza Łazienki,
-      //    - na odcinku między Łazienką a Sypialnią Wschodnią (X: +1.95..+5.12): pełna ściana!
       this._buildWall(group, {
         axis: 'X',
-        fixedCoord: -2.25,
+        fixedCoord: -1.86,
         thickness: tPart,
         start: 1.03,
-        end: xFront - tExt,
+        end: 1.98,
         yBottom: y0,
         yTop: y1,
         material: partMat,
         openings: [
-          { cMin: 1.12, cMax: 1.92, yMin: y0, yMax: y0 + 2.06, type: 'interiorDoor' },
+          {
+            cMin: 1.11,
+            cMax: 1.91,
+            yMin: y0,
+            yMax: y0 + 2.06,
+            type: 'hingedDoor',
+            id: 'f1-laundry-door',
+            label: 'Drzwi Pralni / Gospodarczego',
+            openAngle: 1.45,
+            initialOpen: false,
+          },
         ],
       });
 
@@ -856,7 +1037,7 @@ export class BuildingBuilder {
       this._addDemolishGhost(group, 0.12, y1 - y0, 2.54, 0.02, (y0 + y1) * 0.5, -4.43, 'StaraScianaSypialni_Z13');
       this._addDemolishGhost(group, 2.12, y1 - y0, 0.15, 0.12, (y0 + y1) * 0.5, -3.085, 'StaraScianaKorytarza_Z13');
 
-      this._buildRenovatedFirstFloorInteriors(interiorsGroup, y0, options);
+      this.interiorDesign.buildFirstFloorInteriors(interiorsGroup, y0, y1, options);
     } else {
       // STAN ISTNIEJĄCY I PIĘTRA (1966)
       this._buildWall(group, {
@@ -1171,40 +1352,9 @@ export class BuildingBuilder {
       // 3) Ścianka między Gabinetem Wschodnim a Łazienką poddasza (Z = -2.25 m, X: +1.10..+3.85)
       addSlopedAtticWall('X', -2.25, 0.12, 1.10, 3.85, []);
 
-      // Wyposażenie poddasza po adaptacji (ZMIANA 14): 2 biurka/łóżka + wanna, WC i umywalka w łazience!
+      // Kompleksowe wyposażenie poddasza (pokój gościnny/pracy zdalnej, pokój nastolatka z LEGO i LED, łazienka z prysznicem!)
       if (interiorsGroup) {
-        const atticFurn = new THREE.Group();
-        atticFurn.name = 'ZMIANA14_Attic_Interiors';
-
-        // Łazienka na poddaszu: wanna, WC, umywalka (wewnątrz obrysu ścianek kolankowych X <= 3.75)
-        const aTub = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.54, 0.72), this._matNew(this.mats.vaillantWhite, true));
-        aTub.position.set(2.75, y0 + 0.29, -0.82);
-        aTub.userData.isObstacleCollider = true;
-        const aToilet = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.54), this._matNew(this.mats.vaillantWhite));
-        aToilet.position.set(1.60, y0 + 0.23, -0.78);
-        const aSink = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.40), this._matNew(this.mats.vaillantWhite));
-        aSink.position.set(1.90, y0 + 0.84, -1.98);
-        atticFurn.add(aTub, aToilet, aSink);
-
-        // Gabinet zachodni: biurko przy lukarnie zachodniej + łóżko
-        const wDesk = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.74, 1.35), this.mats.oakStairs);
-        wDesk.position.set(-3.05, y0 + 0.39, -2.85);
-        wDesk.userData.isObstacleCollider = true;
-        const wBed = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.42, 1.10), this.mats.gkDrywall);
-        wBed.position.set(-2.35, y0 + 0.23, -1.25);
-        wBed.userData.isObstacleCollider = true;
-        atticFurn.add(wDesk, wBed);
-
-        // Gabinet wschodni: biurko przy lukarnie wschodniej + łóżko
-        const eDesk = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.74, 1.35), this.mats.oakStairs);
-        eDesk.position.set(3.05, y0 + 0.39, -3.15);
-        eDesk.userData.isObstacleCollider = true;
-        const eBed = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.42, 1.00), this.mats.gkDrywall);
-        eBed.position.set(2.25, y0 + 0.23, -3.75);
-        eBed.userData.isObstacleCollider = true;
-        atticFurn.add(eDesk, eBed);
-
-        interiorsGroup.add(atticFurn);
+        this.interiorDesign.buildAtticInteriors(interiorsGroup, y0);
       }
     }
 
@@ -2232,6 +2382,47 @@ export class BuildingBuilder {
         materialType: 'wood',
       });
       joinery.add(entryPivot);
+    } else if (op.type === 'hingedDoor') {
+      // Pełne, nowoczesne drzwi wewnętrzne z ościeżnicą, klamką mosiężną i zawiasem interaktywnym
+      const jambT = 0.032;
+      const jambMat = this.mats.moldingWhite || this.mats.windowFrameWhite;
+      const jambL = new THREE.Mesh(new THREE.BoxGeometry(jambT, h, thickness + 0.025), jambMat);
+      jambL.position.x = -w * 0.5 + jambT * 0.5;
+      const jambR = new THREE.Mesh(new THREE.BoxGeometry(jambT, h, thickness + 0.025), jambMat);
+      jambR.position.x = w * 0.5 - jambT * 0.5;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, thickness + 0.025), jambMat);
+      head.position.y = h * 0.5 - 0.02;
+      joinery.add(jambL, jambR, head);
+
+      const leafW = Math.max(0.45, w - jambT * 2 - 0.008);
+      const leafH = h - 0.045;
+      const doorPivot = new THREE.Group();
+      doorPivot.position.set(-w * 0.5 + jambT + 0.004, -0.02, 0);
+
+      const leaf = new THREE.Mesh(
+        new THREE.BoxGeometry(leafW, leafH, 0.042),
+        this.mats.cashmereCabinet || this.mats.moldingWhite
+      );
+      leaf.position.x = leafW * 0.5;
+      leaf.castShadow = true;
+      leaf.receiveShadow = true;
+
+      const handle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.024, 0.105),
+        this.mats.brushedBrass || this.mats.hsFrameDark
+      );
+      handle.position.set(leafW - 0.09, -0.05, 0);
+
+      doorPivot.add(leaf, handle);
+      markDoorPivot(doorPivot, {
+        id: op.id || `hinged-${axis}-${Math.round(cMid * 100)}`,
+        label: op.label || 'Drzwi wewnętrzne',
+        closedAngle: 0,
+        openAngle: op.openAngle ?? 1.45,
+        initialOpen: op.initialOpen ?? false,
+        materialType: 'wood',
+      });
+      joinery.add(doorPivot);
     } else if (op.type === 'interiorDoor') {
       // Cienka opaska ościeżnicy drewnianej (3.2 cm — zachowuje pełne światło przejść 60–80 cm)
       const jambT = 0.032;
@@ -2871,18 +3062,28 @@ export class BuildingBuilder {
     plinth.userData.isWallCollider = true;
     group.add(plinth);
 
-    // 2. Ściany zewnętrzne wysuniętego wiatrołapu (północna pełna, zachodnia pełna, wschodnia z drzwiami 100×206)
+    // 2. Ściany zewnętrzne wysuniętego wiatrołapu (północna Z NOWYM OKNEM DOŚWIETLAJĄCYM, zachodnia pełna, wschodnia z drzwiami 100×206)
     const hWall = y1 - y0;
-    const northVWall = new THREE.Mesh(new THREE.BoxGeometry(vestW, hWall, 0.22), wallMat);
-    northVWall.position.set(vestXMid, y0 + hWall * 0.5, zNorthOut + 0.11);
-    northVWall.castShadow = true;
-    northVWall.userData.isWallCollider = true;
+    this._buildWall(group, {
+      axis: 'X',
+      fixedCoord: zNorthOut + 0.11,
+      thickness: 0.22,
+      start: xWest,
+      end: xEast,
+      yBottom: y0,
+      yTop: y1,
+      material: wallMat,
+      openings: [
+        // Nowe doświetlające okno wiatrołapu wg uwagi na rzucie IWO_1.00!
+        { cMin: 0.15, cMax: 1.10, yMin: y0 + 0.92, yMax: y0 + 2.12, type: 'window2' },
+      ],
+    });
 
     const westVWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, hWall, depthOut), wallMat);
     westVWall.position.set(xWest + 0.11, y0 + hWall * 0.5, (zWall + zNorthOut) * 0.5);
     westVWall.castShadow = true;
     westVWall.userData.isWallCollider = true;
-    group.add(northVWall, westVWall);
+    group.add(westVWall);
 
     // Ściana wschodnia wiatrołapu (X = +1.50 m) z nowymi drzwiami zewnętrznymi 100×206 cm (Z: -7.08..-6.08)
     this._buildWall(group, {
@@ -2898,12 +3099,6 @@ export class BuildingBuilder {
         { cMin: -7.12, cMax: -6.12, yMin: y0, yMax: y0 + 2.06, type: 'entryDoor' },
       ],
     });
-
-    // Szafa wnękowa w zachodniej części nowego wiatrołapu
-    const closet = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.40, 1.55), this._matNew(this.mats.gkDrywall));
-    closet.position.set(xWest + 0.45, y0 + 1.20, -6.15);
-    closet.userData.isWallCollider = true;
-    group.add(closet);
 
     // Nowoczesne płaskie zadaszenie wiatrołapu z obróbką blacharską
     const flatRoof = new THREE.Mesh(

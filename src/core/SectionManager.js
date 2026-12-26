@@ -68,5 +68,8 @@ export class SectionManager {
 
     this.renderer.clippingPlanes = activePlanes;
     this.renderer.localClippingEnabled = activePlanes.length > 0;
+    if (typeof this.onChange === 'function') {
+      this.onChange(this.state);
+    }
   }
 }

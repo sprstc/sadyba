@@ -109,6 +109,14 @@ export class RenovationModal {
           </div>
           <input id="modal-slider-drop" type="range" min="30" max="50" step="5" value="${dropCm}" class="arch-slider" aria-label="Obniżenie posadzki piwnicy w cm" />
         </div>
+
+        <div class="reno-control-card">
+          <span class="reno-control-label">Układ Parteru: Salon / Jadalnia</span>
+          <div class="segmented-control" role="group" aria-label="Układ salonu i jadalni">
+            <button type="button" class="seg-btn" id="modal-layout-b">B: Wypoczynek HS</button>
+            <button type="button" class="seg-btn" id="modal-layout-a">A: Stół przy HS</button>
+          </div>
+        </div>
       </div>
 
       <div class="reno-notice">
@@ -162,6 +170,15 @@ export class RenovationModal {
 
     this.contentEl.querySelector('#modal-toggle-pins')?.addEventListener('click', () => {
       this.ui.setRenovationPinsUI(!this.viewer.showRenovationPins);
+      this.syncControls();
+    });
+
+    this.contentEl.querySelector('#modal-layout-b')?.addEventListener('click', () => {
+      this.ui.setSalonLayoutUI('B');
+      this.syncControls();
+    });
+    this.contentEl.querySelector('#modal-layout-a')?.addEventListener('click', () => {
+      this.ui.setSalonLayoutUI('A');
       this.syncControls();
     });
 
@@ -255,5 +272,9 @@ export class RenovationModal {
       pinsBtn.classList.toggle('active', Boolean(this.viewer.showRenovationPins));
       pinsBtn.textContent = this.viewer.showRenovationPins ? '📍 Piny: WŁ.' : '📍 Piny Z1–Z14';
     }
+
+    const isB = (this.viewer.salonLayout || 'B') === 'B';
+    this.contentEl.querySelector('#modal-layout-b')?.classList.toggle('active', isB);
+    this.contentEl.querySelector('#modal-layout-a')?.classList.toggle('active', !isB);
   }
 }

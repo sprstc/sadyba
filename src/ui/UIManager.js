@@ -70,6 +70,10 @@ export class UIManager {
       this.focusOnRenovationChange(ch, this.viewer.showRenovationDiff);
     };
 
+    this.viewer.callbacks.onSunUpdate = (tel) => {
+      this.updateSunTelemetryUI(tel);
+    };
+
     this.viewer.callbacks.onMeasureUpdate = (data) => {
       const statusEl = document.getElementById('measure-status');
       const resultEl = document.getElementById('measure-result');
@@ -764,7 +768,68 @@ export class UIManager {
       this.setRenovationDiffUI(false);
     });
 
+    // Układ salonu / jadalni (Wariant B vs Wariant A)
+    document.getElementById('btn-layout-b')?.addEventListener('click', () => this.setSalonLayoutUI('B'));
+    document.getElementById('btn-layout-a')?.addEventListener('click', () => this.setSalonLayoutUI('A'));
+
+    // Jakość i wydajność renderu (Szybka / Optymalna / Ultra)
+    const qualMap = {
+      'btn-qual-perf': 'performance',
+      'btn-qual-bal': 'balanced',
+      'btn-qual-ultra': 'ultra',
+    };
+    Object.entries(qualMap).forEach(([btnId, preset]) => {
+      document.getElementById(btnId)?.addEventListener('click', () => {
+        Object.keys(qualMap).forEach((id) => {
+          document.getElementById(id)?.classList.toggle('active', id === btnId);
+        });
+        this.viewer.setQualityPreset(preset);
+      });
+    });
+
     this.syncRenovationUI();
+  }
+
+  setSalonLayoutUI(layout) {
+    const isB = layout !== 'A';
+    document.getElementById('btn-layout-b')?.classList.toggle('active', isB);
+    document.getElementById('btn-layout-a')?.classList.toggle('active', !isB);
+    if (this.viewer.eraMode !== 'renovation') {
+      this.viewer.salonLayout = isB ? 'B' : 'A';
+      this.setEraModeUI('renovation');
+    } else {
+      this.viewer.setSalonLayout(isB ? 'B' : 'A');
+    }
+    this.renovationModal?.syncControls();
+  }
+
+  updateSunTelemetryUI(tel) {
+    if (!tel) return;
+    const sunSlider = document.getElementById('slider-sun-time');
+    const sunVal = document.getElementById('val-sun-time');
+    const anglesEl = document.getElementById('sun-angles');
+    const zoneEl = document.getElementById('sun-zone');
+
+    const hrs = Math.floor(tel.hour);
+    const mins = Math.round((tel.hour - hrs) * 60);
+    const adjHrs = mins === 60 ? hrs + 1 : hrs;
+    const adjMins = mins === 60 ? 0 : mins;
+    const timeStr = `${String(adjHrs).padStart(2, '0')}:${String(adjMins).padStart(2, '0')}`;
+    if (sunVal) sunVal.textContent = timeStr;
+    if (sunSlider && document.activeElement !== sunSlider) {
+      sunSlider.value = String(tel.hour.toFixed(1));
+    }
+
+    const az = Math.round(tel.azDeg);
+    const compass = az < 60 || az > 300 ? 'N' : az < 135 ? 'E' : az < 225 ? 'S' : 'W';
+    if (anglesEl) {
+      anglesEl.textContent = tel.isAboveHorizon
+        ? `Wys. ${Math.round(tel.altDeg)}° · Azymut ${az}° (${compass})`
+        : `Poniżej horyzontu (${Math.round(tel.altDeg)}°) · Noc`;
+    }
+    if (zoneEl) {
+      zoneEl.textContent = tel.activeZone;
+    }
   }
 
   bindSlidersAndCuts() {
@@ -857,17 +922,53 @@ export class UIManager {
       this.selectLevel(WHOLE_BUILDING.key, false);
     });
 
-    // 3. Heliodon
+    // 3. Heliodon / Symulator Słońca (52.23°N: godzina, pora roku, animacja, cień stropu w przekroju)
     const sunSlider = document.getElementById('slider-sun-time');
-    const sunVal = document.getElementById('val-sun-time');
     sunSlider?.addEventListener('input', (e) => {
       const h = parseFloat(e.target.value);
-      this.viewer.setSunHour(h);
-      const hrs = Math.floor(h);
-      const mins = Math.round((h - hrs) * 60);
-      const timeStr = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
-      if (sunVal) sunVal.textContent = timeStr;
+      if (this.viewer.sunPlaying) {
+        this.viewer.setSunPlaying(false);
+        const playBtn = document.getElementById('btn-sun-play');
+        if (playBtn) {
+          playBtn.classList.remove('active');
+          playBtn.textContent = '▶ Animuj dzień';
+        }
+      }
+      const tel = this.viewer.setSunHour(h);
+      this.updateSunTelemetryUI(tel);
     });
+
+    document.querySelectorAll('button[data-sun-season]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const season = btn.getAttribute('data-sun-season');
+        document.querySelectorAll('button[data-sun-season]').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+        const tel = this.viewer.setSunSeason(season);
+        this.updateSunTelemetryUI(tel);
+      });
+    });
+
+    const playSunBtn = document.getElementById('btn-sun-play');
+    playSunBtn?.addEventListener('click', () => {
+      const next = !this.viewer.sunPlaying;
+      this.viewer.setSunPlaying(next);
+      playSunBtn.classList.toggle('active', next);
+      playSunBtn.textContent = next ? '⏸ Pauza słońca' : '▶ Animuj dzień';
+    });
+
+    const ceilShadowBtn = document.getElementById('btn-ceiling-shadow');
+    ceilShadowBtn?.addEventListener('click', () => {
+      const cur = this.viewer.sunEngine ? this.viewer.sunEngine.ceilingCastsShadowsInCut : true;
+      const next = !cur;
+      this.viewer.setCeilingShadowInCut(next);
+      ceilShadowBtn.classList.toggle('active', next);
+      ceilShadowBtn.textContent = next ? '🪟 Cień stropu' : '☀️ Otwarty dach';
+    });
+
+    if (this.viewer._lastSunTelemetry) {
+      this.updateSunTelemetryUI(this.viewer._lastSunTelemetry);
+    }
   }
 
   bindLayerCheckboxes() {
@@ -903,6 +1004,18 @@ export class UIManager {
           if (cutZ) cutZ.value = '-3.2';
           if (valZ) valZ.textContent = 'Z = -3.20 m';
           this.viewer.sectionManager.setClipZ(-3.2);
+        } else if (camKey && camKey.startsWith('interior-')) {
+          // Architektoniczne ujęcie wnętrzarskie: przełącz na Przebudowę i WYŁĄCZ przekroje,
+          // aby sufity i okna w 100% realistycznie rzuciły plamy światła słonecznego do środka!
+          if (this.viewer.eraMode !== 'renovation') {
+            this.setEraModeUI('renovation');
+          }
+          this.viewer.sectionManager.resetAll();
+          const cutY = document.getElementById('slider-cut-y');
+          const valY = document.getElementById('val-cut-y');
+          if (cutY) cutY.value = '11.5';
+          if (valY) valY.textContent = 'WYŁ.';
+          this.selectLevel(WHOLE_BUILDING.key, false);
         }
 
         this.viewer.cameraManager.setPreset(camKey);

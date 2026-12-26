@@ -19,6 +19,8 @@ import { HumanAvatar } from './HumanAvatar.js';
 import { DoorManager } from './DoorManager.js';
 import { SectionManager } from './SectionManager.js';
 import { CameraManager } from './CameraManager.js';
+import { SunAndAtmosphere } from './SunAndAtmosphere.js';
+import { batchStaticLayer } from './GeometryBatcher.js';
 
 export class Viewer {
   constructor(container, labelsContainer, callbacks = {}) {
@@ -65,13 +67,14 @@ export class Viewer {
     this._lastH = height;
     this.contextLost = false;
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.15 : 1.5));
     this.renderer.setSize(width, height);
     this.renderer.setClearColor(0x0c1118, 1);
     this.renderer.shadowMap.enabled = !isMobile;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // Cache cieni – odświeżane tylko przy zmianie słońca / geometrii / drzwi!
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.06;
 
     this.canvas = this.renderer.domElement;
     this.canvas.style.display = 'block';
@@ -97,6 +100,7 @@ export class Viewer {
 
     this.materials = new MaterialsManager();
     this.sectionManager = new SectionManager(this.renderer);
+    this.sectionManager.onChange = () => this.requestRender(false);
 
     this.avatar = new HumanAvatar();
     this.scene.add(this.avatar.group);
@@ -117,6 +121,13 @@ export class Viewer {
         if (this.callbacks.onWalkHudUpdate) this.callbacks.onWalkHudUpdate(hudData);
       }
     );
+    this.cameraManager.onCameraActivity = () => this.requestRender(false);
+    this.cameraManager.onWalkEnterRequest = () => {
+      if (this._collidersDirty) {
+        this.updateWalkColliders();
+      }
+      this.requestRender(true);
+    };
 
     this.doorManager = new DoorManager(this.cameraManager.soundEngine);
     this.cameraManager.setDoorManager(this.doorManager);
@@ -142,10 +153,15 @@ export class Viewer {
 
     this.isTwinMode = false;
     this.eraMode = '1966'; // '1955' | '1966' | 'renovation'
+    this.salonLayout = 'B'; // 'B' (Wypoczynek przy HS, Stół przy oknie hp 90) | 'A' (Bazowy IWO_1.00)
     this.showRenovationDiff = false;
     this.showRenovationPins = true;
     this.basementDropM = RENOVATION_DEFAULTS.basementDropM;
     this.explodeFactor = 0.0;
+    this.sunPlaying = false;
+    this._needsRender = true;
+    this._collidersDirty = true;
+    this._lastSunTelemetry = null;
     this._pinElements = new Map();
     this._pinVec = new THREE.Vector3();
 
@@ -169,67 +185,75 @@ export class Viewer {
   }
 
   /**
-   * Oświetlenie nieba, słońca z miękkimi cieniami PCF (Heliodon) oraz ciepłe światło wnętrz
+   * Zgłasza potrzebę przerenderowania klatki (On-Demand Rendering) oraz opcjonalnego odświeżenia cieni.
    */
-  setupLighting() {
-    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.74);
-    this.hemiLight.position.set(0, 32, 0);
-    this.scene.add(this.hemiLight);
-
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.34);
-    this.scene.add(this.ambientLight);
-
-    this.sunLight = new THREE.DirectionalLight(0xfff7ed, 2.2);
-    this.sunLight.castShadow = !this.isMobile;
-    if (!this.isMobile) {
-      this.sunLight.shadow.mapSize.width = 2048;
-      this.sunLight.shadow.mapSize.height = 2048;
-      this.sunLight.shadow.camera.near = 1.0;
-      this.sunLight.shadow.camera.far = 80.0;
-      const d = 22;
-      this.sunLight.shadow.camera.left = -d;
-      this.sunLight.shadow.camera.right = d;
-      this.sunLight.shadow.camera.top = d;
-      this.sunLight.shadow.camera.bottom = -d;
-      this.sunLight.shadow.bias = -0.0005;
+  requestRender(updateShadows = false) {
+    this._needsRender = true;
+    if (updateShadows && this.renderer && this.renderer.shadowMap) {
+      this.renderer.shadowMap.needsUpdate = true;
     }
-    this.scene.add(this.sunLight);
-
-    // Ciepłe doświetlenie wnętrz parteru i piętra
-    const interiorLightGF = new THREE.PointLight(0xffedd5, 0.75, 14);
-    interiorLightGF.position.set(-1.5, ELEVATIONS.GROUND_FLOOR + 2.3, -2.5);
-    this.scene.add(interiorLightGF);
-
-    const interiorLightFF = new THREE.PointLight(0xffedd5, 0.65, 14);
-    interiorLightFF.position.set(-1.5, ELEVATIONS.FIRST_FLOOR + 2.1, -2.5);
-    this.scene.add(interiorLightFF);
-
-    this.setSunHour(14.5);
   }
 
   /**
-   * Heliodon – ustawia pozycję słońca dla szerokości geograficznej 52.2°N
+   * Inicjalizacja fizycznego Heliodonu Warszawy (52.23°N), nieba proceduralnego, IBL (PMREM) i smug światła
+   */
+  setupLighting() {
+    this.sunEngine = new SunAndAtmosphere(this.scene, this.renderer, this.isMobile);
+    this.sunLight = this.sunEngine.sunLight;
+    this._lastSunTelemetry = this.sunEngine.update(15.5, 'summer');
+    this.requestRender(true);
+  }
+
+  /**
+   * Heliodon – ustawia godzinę (4.5–21.5) i przelicza fizyczną pozycję słońca dla 52.23°N
    */
   setSunHour(hourFloat) {
-    const h = THREE.MathUtils.clamp(parseFloat(hourFloat), 6.0, 20.0);
-    const progress = (h - 6.0) / 14.0; // 0 .. 1
-    const azimuth = progress * Math.PI; // 0 (+X Wschód) -> PI/2 (+Z Południe) -> PI (-X Zachód)
-    const elevation = Math.sin(progress * Math.PI) * 1.05 + 0.14;
+    if (!this.sunEngine) return null;
+    this._lastSunTelemetry = this.sunEngine.update(hourFloat, this.sunEngine.seasonKey);
+    this.requestRender(true);
+    if (this.callbacks.onSunUpdate) {
+      this.callbacks.onSunUpdate(this._lastSunTelemetry);
+    }
+    return this._lastSunTelemetry;
+  }
 
-    const radius = 34;
-    const sx = Math.cos(azimuth) * Math.cos(elevation) * radius;
-    const sy = Math.sin(elevation) * radius;
-    const sz = Math.sin(azimuth) * Math.cos(elevation) * radius;
+  setSunSeason(seasonKey) {
+    if (!this.sunEngine) return null;
+    this._lastSunTelemetry = this.sunEngine.update(this.sunEngine.hour, seasonKey);
+    this.requestRender(true);
+    if (this.callbacks.onSunUpdate) {
+      this.callbacks.onSunUpdate(this._lastSunTelemetry);
+    }
+    return this._lastSunTelemetry;
+  }
 
-    this.sunLight.position.set(sx, sy, sz);
+  setSunPlaying(enabled) {
+    this.sunPlaying = Boolean(enabled);
+    if (this.sunPlaying) this.requestRender(true);
+  }
 
-    const warmth = Math.sin(progress * Math.PI);
-    this.sunLight.intensity = 1.15 + warmth * 1.25;
-    this.sunLight.color.setHSL(0.08 + warmth * 0.03, 0.65 - warmth * 0.35, 0.65 + warmth * 0.3);
+  setCeilingShadowInCut(enabled) {
+    if (!this.sunEngine) return;
+    this.sunEngine.applyCeilingShadowClipping(this.segmentBRoot, enabled);
+    if (this.segmentARoot) {
+      this.sunEngine.applyCeilingShadowClipping(this.segmentARoot, enabled);
+    }
+    this.requestRender(true);
+  }
 
-    const skyLum = 0.055 + warmth * 0.055;
-    this.scene.background.setHSL(0.6, 0.35, skyLum);
-    this.scene.fog.color.copy(this.scene.background);
+  setQualityPreset(preset) {
+    if (!this.sunEngine) return;
+    this.sunEngine.setQualityPreset(preset);
+    this.requestRender(true);
+  }
+
+  setSalonLayout(layout) {
+    const next = layout === 'A' ? 'A' : 'B';
+    if (this.salonLayout === next) return;
+    this.salonLayout = next;
+    if (this.eraMode === 'renovation') {
+      this.buildHouseSegments(true);
+    }
   }
 
   /**
@@ -314,6 +338,23 @@ export class Viewer {
     const { roofTrussGroup, roofCoverGroup } = roofBuilder.build(opts);
     root.add(roofTrussGroup, roofCoverGroup);
 
+    // Optymalizacja wydajności WebGL: scalanie statycznych siatek per materiał i warstwa (-85–90% draw calls!)
+    batchStaticLayer(basementGroup);
+    batchStaticLayer(basementInteriorsGroup);
+    batchStaticLayer(kleinGroup);
+    batchStaticLayer(groundFloorGroup);
+    batchStaticLayer(firstFloorGroup);
+    batchStaticLayer(atticWallsGroup);
+    batchStaticLayer(interiorsGroup);
+    batchStaticLayer(vinesGroup);
+    batchStaticLayer(roofTrussGroup);
+    batchStaticLayer(roofCoverGroup);
+
+    // Upewnij się, że stropy i dach rzucają cień nawet podczas cięcia przekrojem poziomym Y!
+    if (this.sunEngine) {
+      this.sunEngine.applyCeilingShadowClipping(root, this.sunEngine.ceilingCastsShadowsInCut);
+    }
+
     root.traverse((child) => {
       if (child.userData && typeof child.userData.explodeLevel === 'number') {
         child.userData.baseY = child.position.y;
@@ -339,34 +380,11 @@ export class Viewer {
   }
 
   /**
-   * Buduje lub przebudowuje bryłę Segmentu B oraz lustrzanego Segmentu A
-   * w wybranym wariancie: '1955' | '1966' | 'renovation'.
+   * Leniwie buduje sąsiedni Segment A (południowy) dopiero gdy użytkownik włączy tryb Bliźniak A+B.
    */
-  buildHouseSegments(includeVeranda1966 = true) {
-    if (this.segmentBRoot) {
-      this.scene.remove(this.segmentBRoot);
-      this._disposeObjectTree(this.segmentBRoot);
-    }
-    if (this.segmentARoot) {
-      this.scene.remove(this.segmentARoot);
-      this._disposeObjectTree(this.segmentARoot);
-    }
-
+  _ensureSegmentABuilt() {
+    if (this.segmentARoot) return;
     const isRenovation = this.eraMode === 'renovation';
-    const optsB = {
-      includeVeranda1966: isRenovation ? true : includeVeranda1966,
-      isRenovation,
-      showDiff: isRenovation && this.showRenovationDiff,
-      basementDropM: this.basementDropM,
-    };
-
-    const segB = this._buildSingleSegmentRoot(optsB, 'SegmentB_SegmentB');
-    this.segmentBRoot = segB.root;
-    this.interactiveRooms = segB.interactiveRooms;
-    this.scene.add(this.segmentBRoot);
-
-    // Segment A (południowy bliźniak):
-    // W wariancie Przebudowa sąsiad (Segment A) pozostaje w realistycznym stanie istniejącym 1966!
     if (isRenovation) {
       const segA = this._buildSingleSegmentRoot(
         { includeVeranda1966: true, isRenovation: false, showDiff: false },
@@ -387,6 +405,76 @@ export class Viewer {
       }
     });
 
+    this._rebuildLayerMap();
+    this._suppressColliderRebuild = true;
+    Object.entries(this.layerStates).forEach(([key, vis]) => {
+      this.setLayerVisibility(key, vis);
+    });
+    this.setExplodedFactor(this.explodeFactor);
+    this._suppressColliderRebuild = false;
+  }
+
+  _rebuildLayerMap() {
+    const g = this._segBGroups;
+    if (!g) return;
+    const segA = this.segmentARoot;
+    const getA = (n) => (segA ? segA.getObjectByName(n) : null);
+
+    this.layerMap = {
+      roofCover: [g.roofCoverGroup, getA('Layer_RoofCover')],
+      roofTruss: [g.roofTrussGroup, getA('Layer_RoofTruss')],
+      atticWalls: [g.atticWallsGroup, getA('Layer_AtticWalls')],
+      firstFloor: [g.firstFloorGroup, getA('Layer_FirstFloor')],
+      groundFloor: [g.groundFloorGroup, getA('Layer_GroundFloor')],
+      kleinSlabs: [g.kleinGroup, getA('Layer_Klein_Slabs')],
+      basement: [g.basementGroup, getA('Layer_Basement')],
+      interiors: [
+        g.interiorsGroup,
+        g.basementInteriorsGroup,
+        getA('Layer_Interiors'),
+        getA('Layer_Basement_Interiors'),
+      ],
+      vines: [g.vinesGroup, getA('Layer_Vines')],
+      utilityPole: [this.utilityPoleGroup],
+      surroundings: [this.surroundingsGroup],
+      dimensions: [this.dimensionsGroup],
+    };
+  }
+
+  /**
+   * Buduje lub przebudowuje bryłę Segmentu B (Segment A budowany leniwie tylko przy Bliźniaku A+B)
+   * w wybranym wariancie: '1955' | '1966' | 'renovation'.
+   */
+  buildHouseSegments(includeVeranda1966 = true) {
+    if (this.segmentBRoot) {
+      this.scene.remove(this.segmentBRoot);
+      this._disposeObjectTree(this.segmentBRoot);
+    }
+    if (this.segmentARoot) {
+      this.scene.remove(this.segmentARoot);
+      this._disposeObjectTree(this.segmentARoot);
+      this.segmentARoot = null;
+    }
+
+    const isRenovation = this.eraMode === 'renovation';
+    const optsB = {
+      includeVeranda1966: isRenovation ? true : includeVeranda1966,
+      isRenovation,
+      showDiff: isRenovation && this.showRenovationDiff,
+      basementDropM: this.basementDropM,
+      salonLayout: this.salonLayout,
+    };
+
+    const segB = this._buildSingleSegmentRoot(optsB, 'SegmentB_SegmentB');
+    this.segmentBRoot = segB.root;
+    this._segBGroups = segB.groups;
+    this.interactiveRooms = segB.interactiveRooms;
+    this.scene.add(this.segmentBRoot);
+
+    if (this.isTwinMode) {
+      this._ensureSegmentABuilt();
+    }
+
     // Odśwież otoczenie Segmentu B (ZMIANA 2 studzienka okienna + ZMIANA 4 szerszy/wypłaszczony zjazd)
     if (this.surroundingsGroup && this.surroundingsBuilder) {
       if (this.segBSurroundings) {
@@ -398,42 +486,11 @@ export class Viewer {
         showDiff: optsB.showDiff,
       });
       this.segBSurroundings.name = 'Surroundings_SegmentB';
+      batchStaticLayer(this.segBSurroundings);
       this.surroundingsGroup.add(this.segBSurroundings);
     }
 
-    const {
-      roofCoverGroup,
-      roofTrussGroup,
-      atticWallsGroup,
-      firstFloorGroup,
-      groundFloorGroup,
-      kleinGroup,
-      basementGroup,
-      interiorsGroup,
-      basementInteriorsGroup,
-      vinesGroup,
-    } = segB.groups;
-
-    // Powiązanie warstw z przełącznikami w UI
-    this.layerMap = {
-      roofCover: [roofCoverGroup, this.segmentARoot.getObjectByName('Layer_RoofCover')],
-      roofTruss: [roofTrussGroup, this.segmentARoot.getObjectByName('Layer_RoofTruss')],
-      atticWalls: [atticWallsGroup, this.segmentARoot.getObjectByName('Layer_AtticWalls')],
-      firstFloor: [firstFloorGroup, this.segmentARoot.getObjectByName('Layer_FirstFloor')],
-      groundFloor: [groundFloorGroup, this.segmentARoot.getObjectByName('Layer_GroundFloor')],
-      kleinSlabs: [kleinGroup, this.segmentARoot.getObjectByName('Layer_Klein_Slabs')],
-      basement: [basementGroup, this.segmentARoot.getObjectByName('Layer_Basement')],
-      interiors: [
-        interiorsGroup,
-        basementInteriorsGroup,
-        this.segmentARoot.getObjectByName('Layer_Interiors'),
-        this.segmentARoot.getObjectByName('Layer_Basement_Interiors'),
-      ],
-      vines: [vinesGroup, this.segmentARoot.getObjectByName('Layer_Vines')],
-      utilityPole: [this.utilityPoleGroup],
-      surroundings: [this.surroundingsGroup],
-      dimensions: [this.dimensionsGroup],
-    };
+    this._rebuildLayerMap();
 
     // Uzupełnienie trawnika z 1955 r. zamiast werandy z 1966 r.
     if (this.surroundingsGroup) {
@@ -443,7 +500,7 @@ export class Viewer {
       if (patchA) patchA.visible = !optsB.includeVeranda1966;
     }
 
-    // Przywróć aktualny stan widoczności warstw i Exploded View bez wielokrotnej odbudowy Octree
+    // Przywróć aktualny stan widoczności warstw i Exploded View
     this._suppressColliderRebuild = true;
     Object.entries(this.layerStates).forEach(([key, vis]) => {
       this.setLayerVisibility(key, vis);
@@ -452,7 +509,24 @@ export class Viewer {
     this._suppressColliderRebuild = false;
 
     this._syncRenovationPinElements();
-    this.updateWalkColliders();
+
+    // Leniwe budowanie Octree: odśwież natychmiast tylko jeśli trwa Tryb Spaceru!
+    this._collidersDirty = true;
+    if (this.cameraManager && this.cameraManager.walkMode) {
+      this.updateWalkColliders();
+    } else {
+      this._refreshDoorsList();
+    }
+
+    this.requestRender(true);
+  }
+
+  _refreshDoorsList() {
+    if (!this.doorManager || !this.segmentBRoot) return;
+    const doorRoots = [this.segmentBRoot];
+    if (this.surroundingsGroup) doorRoots.push(this.surroundingsGroup);
+    if (this.isTwinMode && this.segmentARoot) doorRoots.push(this.segmentARoot);
+    this.doorManager.collectDoors(doorRoots, this.scene);
   }
 
   /**
@@ -646,6 +720,7 @@ export class Viewer {
 
     worldOctree.build();
     this._lastOctreeBuildMs = performance.now() - t0;
+    this._collidersDirty = false;
 
     this.cameraManager.setColliders({
       worldOctree,
@@ -654,17 +729,24 @@ export class Viewer {
   }
 
   /**
-   * Przełącznik: Pojedynczy Segment B (Segment B) vs Cały Bliźniak (Segment A + B)
+   * Przełącznik: Pojedynczy Segment B vs Cały Bliźniak (Segment A + B — leniwa budowa Segmentu A!)
    */
   setTwinMode(enabled) {
     this.isTwinMode = Boolean(enabled);
+    if (this.isTwinMode) {
+      this._ensureSegmentABuilt();
+    }
     if (this.segmentARoot) this.segmentARoot.visible = this.isTwinMode;
     if (this.segASurroundings) this.segASurroundings.visible = this.isTwinMode;
     this.setExplodedFactor(this.explodeFactor);
-    this.updateWalkColliders();
+    this._collidersDirty = true;
+    if (this.cameraManager && this.cameraManager.walkMode) {
+      this.updateWalkColliders();
+    }
     if (this.cameraManager) {
       this.cameraManager.setOrbitCenterForTwinMode(this.isTwinMode);
     }
+    this.requestRender(true);
   }
 
   /**
@@ -814,7 +896,15 @@ export class Viewer {
 
     applyExplode(this.segmentBRoot);
     applyExplode(this.segmentARoot);
-    if (!this._suppressColliderRebuild) this.updateWalkColliders();
+    if (!this._suppressColliderRebuild) {
+      this._collidersDirty = true;
+      if (this.cameraManager && this.cameraManager.walkMode) {
+        this.updateWalkColliders();
+      } else {
+        this._refreshDoorsList();
+      }
+      this.requestRender(true);
+    }
   }
 
   /**
@@ -829,7 +919,15 @@ export class Viewer {
         if (obj) obj.visible = Boolean(visible);
       });
     }
-    if (!this._suppressColliderRebuild) this.updateWalkColliders();
+    if (!this._suppressColliderRebuild) {
+      this._collidersDirty = true;
+      if (this.cameraManager && this.cameraManager.walkMode) {
+        this.updateWalkColliders();
+      } else {
+        this._refreshDoorsList();
+      }
+      this.requestRender(true);
+    }
   }
 
   /**
@@ -838,6 +936,7 @@ export class Viewer {
   toggleXRayMode() {
     const next = !this.materials.xrayActive;
     this.materials.setXRayMode(next);
+    this.requestRender(false);
     return next;
   }
 
@@ -855,6 +954,7 @@ export class Viewer {
     }
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.requestRender(false);
   }
 
   bindInteractionEvents() {
@@ -892,6 +992,33 @@ export class Viewer {
   }
 
   handleRoomInspectionClick() {
+    // 1. Priorytet: kliknięcie na interaktywne drzwi w trybie Orbit (np. szklane drzwi garderoby, pralni, HS, gabinetu)
+    if (this.doorManager) {
+      const doorMeshes = this.doorManager.getAllDoorMeshes();
+      if (doorMeshes.length > 0) {
+        const doorHits = this.raycaster.intersectObjects(doorMeshes, false);
+        // Pomijamy drzwi całkowicie ukryte przez aktywny przekrój poziomy/pionowy
+        const planes = this.renderer.clippingPlanes || [];
+        const visibleDoorHit = doorHits.find((h) => {
+          if (!this.doorManager._isHierarchyVisible(h.object, this.scene)) return false;
+          for (let p = 0; p < planes.length; p++) {
+            if (planes[p].distanceToPoint(h.point) < -0.02) return false;
+          }
+          return true;
+        });
+        if (visibleDoorHit) {
+          const door = this.doorManager.findDoorByMesh(visibleDoorHit.object);
+          if (door) {
+            this.doorManager.toggleDoor(door);
+            this.doorManager.activeAnimatingCount = Math.max(1, this.doorManager.activeAnimatingCount);
+            this.requestRender(true);
+            return;
+          }
+        }
+      }
+    }
+
+    // 2. Inspekcja pomieszczeń (pady klikalne)
     const intersects = this.raycaster.intersectObjects(this.interactiveRooms, false);
     if (intersects.length > 0) {
       const hitMesh = intersects[0].object;
@@ -928,6 +1055,7 @@ export class Viewer {
     if (this.callbacks.onRoomSelected) {
       this.callbacks.onRoomSelected(roomSpec);
     }
+    this.requestRender(false);
   }
 
   setMeasureMode(enabled) {
@@ -935,6 +1063,7 @@ export class Viewer {
     if (!this.measureMode) {
       this.clearMeasurements();
     }
+    this.requestRender(false);
   }
 
   clearMeasurements() {
@@ -945,6 +1074,7 @@ export class Viewer {
     if (this.callbacks.onMeasureUpdate) {
       this.callbacks.onMeasureUpdate(null);
     }
+    this.requestRender(false);
   }
 
   handleMeasureClick() {
@@ -1000,6 +1130,19 @@ export class Viewer {
         });
       }
     }
+    this.requestRender(false);
+  }
+
+  /**
+   * Zwraca bieżące statystyki WebGL (liczba draw calls i trójkątów) do diagnostyki wydajności.
+   */
+  getPerfStats() {
+    const info = this.renderer?.info?.render;
+    return {
+      calls: info ? info.calls : 0,
+      triangles: info ? info.triangles : 0,
+      geometries: this.renderer?.info?.memory?.geometries || 0,
+    };
   }
 
   start() {
@@ -1008,18 +1151,54 @@ export class Viewer {
       if (this.contextLost) return;
       const dt = Math.min(this.clock.getDelta(), 0.1);
 
+      // Płynny time-lapse ruchu słońca (gdy użytkownik kliknie ▶ Animuj dzień)
+      if (this.sunPlaying && this.sunEngine) {
+        let nextH = this.sunEngine.hour + dt * 1.45;
+        if (nextH > 21.0) nextH = 5.0;
+        this.setSunHour(nextH);
+      }
+
+      const isWalking = Boolean(this.cameraManager.walkMode);
+      const isOrbitAnimating = Boolean(
+        this.cameraManager.transition || this.cameraManager.controls.autoRotate
+      );
+
+      let doorMoved = false;
       if (this.doorManager) {
+        const before = this.doorManager.activeAnimatingCount || 0;
         this.doorManager.update(
           dt,
           this.cameraManager.playerPos,
-          this.cameraManager.walkMode && !this.cameraManager.noclip
+          isWalking && !this.cameraManager.noclip
         );
+        const after = this.doorManager.activeAnimatingCount || 0;
+        doorMoved = before > 0 || after > 0 || isWalking;
       }
 
-      this.cameraManager.update(dt);
-      this._updateRenovationPinsProjection();
+      const prevCamX = this.camera.position.x;
+      const prevCamY = this.camera.position.y;
+      const prevCamZ = this.camera.position.z;
+      const prevRotX = this.camera.rotation.x;
+      const prevRotY = this.camera.rotation.y;
 
-      this.renderer.render(this.scene, this.camera);
+      this.cameraManager.update(dt);
+
+      const camMoved =
+        Math.abs(this.camera.position.x - prevCamX) > 1e-5 ||
+        Math.abs(this.camera.position.y - prevCamY) > 1e-5 ||
+        Math.abs(this.camera.position.z - prevCamZ) > 1e-5 ||
+        Math.abs(this.camera.rotation.x - prevRotX) > 1e-5 ||
+        Math.abs(this.camera.rotation.y - prevRotY) > 1e-5;
+
+      // Renderowanie na żądanie (On-Demand): 0% GPU gdy scena jest statyczna!
+      if (this._needsRender || camMoved || isWalking || isOrbitAnimating || doorMoved || this.sunPlaying) {
+        if (doorMoved || isWalking) {
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+        this._updateRenovationPinsProjection();
+        this.renderer.render(this.scene, this.camera);
+        this._needsRender = false;
+      }
     };
     animate();
   }

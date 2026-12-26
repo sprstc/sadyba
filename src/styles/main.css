@@ -115,11 +115,11 @@ body {
   color: var(--gold-bright);
 }
 
-/* Wspólny styl Glassmorphism */
+/* Wspólny styl Glassmorphism (zoptymalizowany blur 8px dla płynności 60 FPS nad WebGL) */
 .glass-panel {
-  background: var(--bg-panel);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  background: rgba(15, 19, 26, 0.88);
+  backdrop-filter: blur(8px) saturate(125%);
+  -webkit-backdrop-filter: blur(8px) saturate(125%);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-glass);
 }
@@ -2448,4 +2448,64 @@ kbd {
   .diff-legend-title {
     display: none;
   }
+}
+
+
+/* ==========================================================================
+   SYMULATOR SŁOŃCA 52.23°N, PRESETY WNĘTRZ I OPTYMALIZACJA UI
+   ========================================================================== */
+.sub-control-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.mt-4 {
+  margin-top: 4px;
+}
+
+.sun-telemetry {
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  border-radius: var(--radius-sm);
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sun-angles {
+  font-size: 10.5px;
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.sun-zone {
+  font-size: 11px;
+  color: #e2e8f0;
+  line-height: 1.35;
+}
+
+.cam-strip-sep {
+  display: inline-block;
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+
+.btn-cam-interior {
+  border-color: rgba(74, 222, 128, 0.35) !important;
+  color: #d1fae5 !important;
+}
+
+.btn-cam-interior:hover,
+.btn-cam-interior.active {
+  background: rgba(16, 185, 129, 0.24) !important;
+  border-color: #4ade80 !important;
+  color: #ffffff !important;
 }

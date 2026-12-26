@@ -44,11 +44,22 @@ export class HumanAvatar {
     this._clonedMaterials = [];
     this._hipsRestPos = new THREE.Vector3(0, 1.019, 0.01);
 
-    // Dyskretna sylwetka zastępcza wyświetlana tylko podczas kilkudziesięciomilisekundowego ładowania GLB
+    // Dyskretna sylwetka zastępcza wyświetlana tylko podczas ładowania GLB
     this.placeholderGroup = this._buildMinimalPlaceholder();
     this.group.add(this.placeholderGroup);
 
-    this._loadPromise = this._loadModelAndAnimations();
+    // Leniwe ładowanie (~2.9 MB GLB) – pobierane dopiero przy pierwszym wejściu w Tryb Spaceru!
+    this._loadPromise = null;
+  }
+
+  /**
+   * Uruchamia leniwe pobranie modelu awatara i 11 animacji (tylko raz, przy pierwszym wejściu w spacer).
+   */
+  ensureLoaded() {
+    if (!this._loadPromise) {
+      this._loadPromise = this._loadModelAndAnimations();
+    }
+    return this._loadPromise;
   }
 
   _buildMinimalPlaceholder() {

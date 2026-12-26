@@ -293,6 +293,105 @@ export class MaterialsManager {
         ctx.fillRect(jointX, y, 1.5, pH);
       }
     }, 3, 4);
+
+    // 12. Płytki gorseciki / francuska mozaika łazienkowa i wiatrołapu (z e-maila!)
+    this.textures.gorseciki = this._createCanvasTexture(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#d4cfc5'; // jasna fuga
+      ctx.fillRect(0, 0, w, h);
+      const n = 8;
+      const cell = w / n;
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          const x = c * cell;
+          const y = r * cell;
+          const isAccent = (r + c) % 4 === 0;
+          ctx.fillStyle = isAccent ? '#5a6354' : (r + c) % 2 === 0 ? '#edeae2' : '#ded8cc';
+          ctx.beginPath();
+          ctx.roundRect(x + 2, y + 2, cell - 4, cell - 4, 5);
+          ctx.fill();
+        }
+      }
+    }, 5, 5);
+
+    // 13. Naturalny kamień / kwarcyt na blaty kuchenne (solidny kamień wg e-maila)
+    this.textures.stoneCounter = this._createCanvasTexture(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#e8e3d9';
+      ctx.fillRect(0, 0, w, h);
+      // Delikatne ciepłe użylenie kamienne
+      ctx.strokeStyle = 'rgba(138, 126, 110, 0.24)';
+      for (let i = 0; i < 14; i++) {
+        ctx.lineWidth = 1 + (i % 3);
+        ctx.beginPath();
+        const sy = (i * 29) % h;
+        ctx.moveTo(0, sy);
+        ctx.bezierCurveTo(w * 0.35, sy + ((i % 2) ? 28 : -22), w * 0.65, sy + ((i % 3) ? -25 : 22), w, (sy + 16) % h);
+        ctx.stroke();
+      }
+    }, 2, 2);
+
+    // 14. Tkanina bouclé / plecionka lniana (sofy, dywany, zasłony)
+    this.textures.boucle = this._createCanvasTexture(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#e5ded2';
+      ctx.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 4) {
+        for (let x = 0; x < w; x += 4) {
+          const v = ((x * 13 + y * 29) % 20) - 10;
+          ctx.fillStyle = `rgb(${228 + v}, ${220 + v}, ${208 + v})`;
+          ctx.fillRect(x, y, 3, 3);
+        }
+      }
+    }, 6, 6);
+
+    // 15. Ryflowany dąb (fronty wyspy / zabudowa ściany TV)
+    this.textures.flutedOak = this._createCanvasTexture(256, 256, (ctx, w, h) => {
+      const flutes = 24;
+      const fw = w / flutes;
+      for (let i = 0; i < flutes; i++) {
+        const x = i * fw;
+        const grad = ctx.createLinearGradient(x, 0, x + fw, 0);
+        grad.addColorStop(0, '#785432');
+        grad.addColorStop(0.35, '#bc8e5c');
+        grad.addColorStop(0.75, '#a47748');
+        grad.addColorStop(1, '#5e4024');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, 0, fw, h);
+      }
+    }, 2, 1);
+
+    // 16. Miękki cień kontaktowy AO (pod sofy, stoły, łóżka, wyspę – natychmiastowy realizm!)
+    this.textures.contactShadow = this._createCanvasTexture(128, 128, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.14, w * 0.5, h * 0.5, w * 0.5);
+      grad.addColorStop(0.0, 'rgba(12, 10, 8, 0.44)');
+      grad.addColorStop(0.65, 'rgba(12, 10, 8, 0.22)');
+      grad.addColorStop(1.0, 'rgba(12, 10, 8, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }, 1, 1);
+    this.textures.contactShadow.wrapS = THREE.ClampToEdgeWrapping;
+    this.textures.contactShadow.wrapT = THREE.ClampToEdgeWrapping;
+
+    // 17. Obraz artystyczny na ścianę (ciepłe kolory wnoszące akcent do stonowanej bazy wg e-maila!)
+    this.textures.artCanvasWarm = this._createCanvasTexture(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#f2ece1';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#c26d43';
+      ctx.beginPath();
+      ctx.arc(w * 0.38, h * 0.45, w * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5c6e52';
+      ctx.beginPath();
+      ctx.arc(w * 0.65, h * 0.62, w * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d9a441';
+      ctx.fillRect(w * 0.18, h * 0.66, w * 0.54, h * 0.16);
+      ctx.strokeStyle = '#2c2621';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.22, h * 0.24);
+      ctx.quadraticCurveTo(w * 0.55, h * 0.12, w * 0.80, h * 0.44);
+      ctx.stroke();
+    }, 1, 1);
   }
 
   _initMaterials() {
@@ -377,8 +476,10 @@ export class MaterialsManager {
       oakParquet: new THREE.MeshStandardMaterial({
         name: 'Klepka dębowa w jodełkę',
         map: this.textures.parquet,
-        roughness: 0.36,
-        metalness: 0.05,
+        bumpMap: this.textures.parquet,
+        bumpScale: 0.008,
+        roughness: 0.34,
+        metalness: 0.06,
       }),
       verandaMosaic: new THREE.MeshStandardMaterial({
         name: 'Posadzka mozaikowa werandy i łazienki',
@@ -637,6 +738,145 @@ export class MaterialsManager {
         roughness: 0.36,
         metalness: 0.35,
       }),
+
+      // ======================================================================
+      // MATERIAŁY WNĘTRZ DOCELOWYCH (KLASYKA FRANCUSKIEJ KAMIENICY + NOWOCZESNOŚĆ)
+      // ======================================================================
+      parisianWall: new THREE.MeshStandardMaterial({
+        name: 'Ściana ciepła kremowo-beżowa (baza kamieniczna)',
+        map: this.textures.plaster,
+        bumpMap: this.textures.plaster,
+        bumpScale: 0.008,
+        color: 0xf3eee4,
+        roughness: 0.86,
+        metalness: 0.01,
+      }),
+      moldingWhite: new THREE.MeshStandardMaterial({
+        name: 'Sztukateria i listwy przypodłogowe (ciepła biel)',
+        color: 0xf8f5ee,
+        roughness: 0.58,
+        metalness: 0.02,
+      }),
+      cashmereCabinet: new THREE.MeshStandardMaterial({
+        name: 'Zabudowa kuchenna i szafy (kaszmir / ciepły beż mat)',
+        color: 0xd9cfc1,
+        roughness: 0.42,
+        metalness: 0.04,
+      }),
+      oliveAccent: new THREE.MeshStandardMaterial({
+        name: 'Akcent oliwkowy (fotel, poduszki, wyspa – z e-maila)',
+        map: this.textures.boucle,
+        color: 0x6b7c59,
+        roughness: 0.84,
+        metalness: 0.02,
+      }),
+      boucleBeige: new THREE.MeshStandardMaterial({
+        name: 'Tkanina bouclé / len ciepły beż (sofa, łóżko, dywan)',
+        map: this.textures.boucle,
+        bumpMap: this.textures.boucle,
+        bumpScale: 0.015,
+        color: 0xe7dfd1,
+        roughness: 0.92,
+        metalness: 0.01,
+      }),
+      linenCurtain: new THREE.MeshStandardMaterial({
+        name: 'Zasłony lniane (ciepły prześwitujący len)',
+        map: this.textures.boucle,
+        color: 0xefe9dc,
+        transparent: true,
+        opacity: 0.88,
+        roughness: 0.94,
+        side: THREE.DoubleSide,
+      }),
+      stoneCounter: new THREE.MeshStandardMaterial({
+        name: 'Blat kamienny / kwarcyt naturalny (kuchnia i łazienka)',
+        map: this.textures.stoneCounter,
+        roughness: 0.24,
+        metalness: 0.06,
+      }),
+      flutedOak: new THREE.MeshStandardMaterial({
+        name: 'Ryflowany dąb (zabudowa ściany TV i wyspa)',
+        map: this.textures.flutedOak,
+        bumpMap: this.textures.flutedOak,
+        bumpScale: 0.02,
+        roughness: 0.44,
+        metalness: 0.04,
+      }),
+      darkWalnut: new THREE.MeshStandardMaterial({
+        name: 'Ciemniejszy dąb / orzech (drugi odcień drewna – biuro, krzesła, stół)',
+        map: this.textures.modernOak,
+        color: 0x7b5638,
+        roughness: 0.36,
+        metalness: 0.05,
+      }),
+      gorsecikiTile: new THREE.MeshStandardMaterial({
+        name: 'Mozaika / płytki gorseciki (łazienki i wiatrołap)',
+        map: this.textures.gorseciki,
+        bumpMap: this.textures.gorseciki,
+        bumpScale: 0.008,
+        roughness: 0.34,
+        metalness: 0.05,
+      }),
+      brushedBrass: new THREE.MeshStandardMaterial({
+        name: 'Szczotkowany mosiądz (uchwyty, baterie, detale lamp)',
+        color: 0xc9a86a,
+        roughness: 0.28,
+        metalness: 0.88,
+      }),
+      chromeMetal: new THREE.MeshStandardMaterial({
+        name: 'Chrom / stal nierdzewna (lodówka dwuskrzydłowa, armatura)',
+        color: 0xdbe2ea,
+        roughness: 0.22,
+        metalness: 0.86,
+      }),
+      mirrorGlass: new THREE.MeshStandardMaterial({
+        name: 'Lustro architektoniczne',
+        color: 0xe6edf5,
+        roughness: 0.05,
+        metalness: 0.94,
+      }),
+      loftGlass: new THREE.MeshStandardMaterial({
+        name: 'Przeszklenie loftowe garderoby i kabiny prysznicowej',
+        color: 0xd9e8f5,
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.08,
+        metalness: 0.12,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+      darkOfficeWall: new THREE.MeshStandardMaterial({
+        name: 'Ciemna szarość biura piwnicznego (z e-maila)',
+        color: 0x3b4048,
+        roughness: 0.82,
+        metalness: 0.04,
+      }),
+      ledWarmGlow: new THREE.MeshStandardMaterial({
+        name: 'Ciepłe światło LED / abażur (2700K)',
+        color: 0xfff3d6,
+        emissive: 0xffd28a,
+        emissiveIntensity: 1.45,
+        roughness: 0.2,
+      }),
+      ledCoolAccent: new THREE.MeshStandardMaterial({
+        name: 'Nowoczesny pas LED (biuro piwniczne i ekspozycja pokoju nastolatka)',
+        color: 0xbae6fd,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 1.6,
+        roughness: 0.2,
+      }),
+      artCanvasWarm: new THREE.MeshStandardMaterial({
+        name: 'Obraz na płótnie (akcent kolorystyczny w salonie)',
+        map: this.textures.artCanvasWarm,
+        roughness: 0.78,
+      }),
+      contactShadowAO: new THREE.MeshBasicMaterial({
+        name: 'Miękki cień kontaktowy AO pod meblami',
+        map: this.textures.contactShadow,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      }),
     };
 
     // Aliasy dla kompatybilności wywołań .get(name)
@@ -675,6 +915,7 @@ export class MaterialsManager {
       this.materials.plinthPlaster,
       this.materials.basementWall,
       this.materials.interiorWall,
+      this.materials.parisianWall,
       this.materials.partitionWall,
       this.materials.oakParquet,
       this.materials.modernOakFloor,

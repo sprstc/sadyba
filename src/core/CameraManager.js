@@ -46,10 +46,15 @@ export class CameraManager {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
     this.controls.maxDistance = 85;
-    this.controls.minDistance = 0.8;
-    this.controls.maxPolarAngle = Math.PI * 0.54;
+    this.controls.minDistance = 0.45;
+    this.controls.maxPolarAngle = Math.PI * 0.56;
     this.controls.autoRotate = false;
     this.controls.autoRotateSpeed = 1.15;
+    this.onCameraActivity = null;
+    this.onWalkEnterRequest = null;
+    this.controls.addEventListener('change', () => {
+      if (this.onCameraActivity) this.onCameraActivity();
+    });
 
     // Domyślny widok izometryczny NE (dopasowany do proporcji ekranu mobilnego i desktopowego)
     const aspect = window.innerWidth / (window.innerHeight || 1);
@@ -321,6 +326,10 @@ export class CameraManager {
     this.avatar.group.visible = next;
 
     if (next) {
+      if (this.onWalkEnterRequest) this.onWalkEnterRequest();
+      if (this.avatar && typeof this.avatar.ensureLoaded === 'function') {
+        this.avatar.ensureLoaded();
+      }
       this.transition = null;
       this.soundEngine.unlock();
       if (!wasWalk) {
@@ -522,9 +531,43 @@ export class CameraManager {
         pos: new THREE.Vector3(1.5, 0.9, -2.4),
         target: new THREE.Vector3(3.6, 0.1, -1.4),
       },
+      // Architektoniczne ujęcia wnętrzarskie (wysokość oczu ~1.55 m, bez ucinania sufitu – pełna symulacja słońca wpadającego przez okna!)
+      'interior-salon': {
+        pos: new THREE.Vector3(-1.85, 3.18, -3.20),
+        target: new THREE.Vector3(-7.60, 2.75, -2.95),
+      },
+      'interior-kitchen': {
+        pos: new THREE.Vector3(1.45, 3.18, -3.95),
+        target: new THREE.Vector3(4.75, 2.68, -2.60),
+      },
+      'interior-vestibule': {
+        pos: new THREE.Vector3(0.45, 3.12, -4.45),
+        target: new THREE.Vector3(0.45, 2.75, -6.95),
+      },
+      'interior-bedroom': {
+        pos: new THREE.Vector3(-1.35, 6.22, -2.55),
+        target: new THREE.Vector3(-4.55, 5.75, -2.10),
+      },
+      'interior-wardrobe': {
+        pos: new THREE.Vector3(-3.10, 6.22, -2.65),
+        target: new THREE.Vector3(-3.10, 5.85, -5.35),
+      },
+      'interior-bath': {
+        pos: new THREE.Vector3(2.18, 6.18, -2.35),
+        target: new THREE.Vector3(4.55, 5.65, -1.35),
+      },
+      'interior-kids': {
+        pos: new THREE.Vector3(2.35, 6.18, -3.15),
+        target: new THREE.Vector3(4.15, 5.65, -4.85),
+      },
+      'interior-office': {
+        pos: new THREE.Vector3(-5.78, 0.25, -2.15),
+        target: new THREE.Vector3(-7.05, -0.35, -4.95),
+      },
     };
 
     const p = presets[presetName] || presets.iso;
+    if (this.onCameraActivity) this.onCameraActivity();
     this.transition = {
       startPos: this.camera.position.clone(),
       endPos: p.pos,
@@ -581,6 +624,7 @@ export class CameraManager {
       this.setWalkMode(false);
     }
     this.controls.autoRotate = false;
+    if (this.onCameraActivity) this.onCameraActivity();
     this.transition = {
       startPos: this.camera.position.clone(),
       endPos: new THREE.Vector3(camPos.x, camPos.y, camPos.z),
