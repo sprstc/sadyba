@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, PLOT_SPEC, BUILDING_DIMS } from '../data/houseSpec.js';
+import { ELEVATIONS, PLOT_SPEC, BUILDING_DIMS } from '../data/houseSpec.js?v=20261226b';
 
 export class SurroundingsBuilder {
   constructor(materials) {
