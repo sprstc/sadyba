@@ -1745,51 +1745,159 @@ export class BuildingBuilder {
     const porchDepth = Math.abs(zOuter - zWall); // 1.35 m
     const porchWidth = 1.76;
     const xCenter = -0.02; // dokładnie w centralnej osi korytarza i wiatrołapu (1,61 m²)!
+    const zMid = (zWall + zOuter) * 0.5;
 
-    // 1. Podest wejściowy murowany na rzędnej Y = +1.60 m
+    // 1. Podest wejściowy murowany na rzędnej Y = +1.60 m (jasny tynk + posadzka z płytek klinkierowych)
     const landingGeo = new THREE.BoxGeometry(porchWidth, yGroundFloor, porchDepth);
-    const landing = new THREE.Mesh(landingGeo, this.mats.plinthPlaster);
-    landing.position.set(xCenter, yGroundFloor * 0.5, (zWall + zOuter) * 0.5);
+    const landing = new THREE.Mesh(landingGeo, this.mats.facadePlaster);
+    landing.position.set(xCenter, yGroundFloor * 0.5, zMid);
+    landing.castShadow = true;
     landing.receiveShadow = true;
 
     const topSlab = new THREE.Mesh(
-      new THREE.BoxGeometry(porchWidth + 0.08, 0.06, porchDepth + 0.06),
-      this.mats.terrazzo
+      new THREE.BoxGeometry(porchWidth + 0.06, 0.06, porchDepth + 0.06),
+      this.mats.clinkerStairs
     );
-    topSlab.position.set(xCenter, yGroundFloor - 0.02, (zWall + zOuter) * 0.5);
+    topSlab.position.set(xCenter, yGroundFloor - 0.02, zMid);
+    topSlab.receiveShadow = true;
     group.add(landing, topSlab);
 
-    // 2. 9 stopni zewnętrznych z lastriko schodzących w kierunku wschodnim (ku ulicy frontowej)
-    // Zgodnie z Rzutem Parteru 1966 str. 6 i Elewacją Północną str. 8
+    // 2. 9 stopni zewnętrznych wyłożonych płytkami klinkierowymi, schodzących w kierunku wschodnim (+X)
     const stepsCount = 9;
     const stepRise = yGroundFloor / stepsCount;
     const stepRun = 0.29;
-    const xStart = xCenter + porchWidth * 0.5;
+    const runTotal = stepsCount * stepRun; // 2.61 m
+    const xStart = xCenter + porchWidth * 0.5; // +0.86 m
+    const xEnd = xStart + runTotal; // +3.47 m
+    const stairWidth = 1.32;
 
     for (let i = 0; i < stepsCount; i++) {
       const h = yGroundFloor - i * stepRise;
       const sx = xStart + (i + 0.5) * stepRun;
       const stepBlock = new THREE.Mesh(
-        new THREE.BoxGeometry(stepRun, h, 1.18),
-        this.mats.terrazzo
+        new THREE.BoxGeometry(stepRun + 0.01, h, stairWidth),
+        this.mats.clinkerStairs
       );
-      stepBlock.position.set(sx, h * 0.5, zWall - 0.62);
+      stepBlock.position.set(sx, h * 0.5, zMid);
       stepBlock.castShadow = true;
       stepBlock.receiveShadow = true;
       group.add(stepBlock);
     }
 
-    // 3. Balustrada stalowa schodów wejściowych i podestu
-    const railH = 0.92;
-    const handrail = new THREE.Mesh(
-      new THREE.BoxGeometry(stepsCount * stepRun + 0.2, 0.04, 0.04),
-      this.mats.railingSteel
-    );
-    handrail.position.set(xStart + (stepsCount * stepRun) * 0.5, yGroundFloor * 0.5 + railH, zWall - 1.16);
-    handrail.rotation.z = -Math.atan2(yGroundFloor, stepsCount * stepRun);
-    group.add(handrail);
+    // Skośna płytkowa nakrywa (policzki) po obu stronach biegu schodów
+    const slopeLen = Math.hypot(runTotal, yGroundFloor);
+    const slopeAngle = -Math.atan2(yGroundFloor, runTotal);
+    const zRailNorth = zOuter + 0.09; // -7.34 m (zewnętrzna krawędź północna)
+    const zRailSouth = zWall - 0.11;  // -6.19 m (krawędź przy elewacji północnej)
 
-    // Bariery ochronne wokół podestu wejściowego (+1.60 m) i biegu schodów zewnętrznych
+    for (const zCheek of [zRailNorth, zRailSouth]) {
+      const cheekCap = new THREE.Mesh(
+        new THREE.BoxGeometry(slopeLen + 0.08, 0.065, 0.16),
+        this.mats.clinkerStairs
+      );
+      cheekCap.position.set(xStart + runTotal * 0.5, yGroundFloor * 0.5 + 0.01, zCheek);
+      cheekCap.rotation.z = slopeAngle;
+      cheekCap.castShadow = true;
+      cheekCap.receiveShadow = true;
+      group.add(cheekCap);
+    }
+
+    // 3. Masywne drewniane balustrady ciemnobrązowe (obustronne wzdłuż schodów + wokół podestu)
+    // Wiernie wg zdjęć z natury: kwadratowe słupki z daszkami piramidalnymi + podwójne równoległe pochwyty
+    const woodMat = this.mats.porchWoodDark;
+    const xTopPost = xStart - 0.06; // +0.80 m (wschodni narożnik podestu)
+    const xWestPost = xCenter - porchWidth * 0.5 + 0.10; // -0.80 m (zachodni narożnik podestu)
+    const xBotPost = xEnd + 0.04; // +3.51 m (podstawa schodów)
+    const railH = 0.86;
+
+    // Pomocnik do precyzyjnego osadzenia skośnej lub poziomej belki drewnianej w płaszczyźnie XY (stałe Z)
+    const addTimberRailXY = (x1, y1, x2, y2, z, hCross, wCross) => {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(len, hCross, wCross), woodMat);
+      beam.position.set((x1 + x2) * 0.5, (y1 + y2) * 0.5, z);
+      beam.rotation.z = Math.atan2(dy, dx);
+      beam.castShadow = true;
+      beam.receiveShadow = true;
+      group.add(beam);
+    };
+
+    // Dolne masywne słupki kwadratowe z daszkami piramidalnymi u stóp schodów (po obu stronach)
+    for (const zp of [zRailNorth, zRailSouth]) {
+      const botPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.96, 0.16), woodMat);
+      botPost.position.set(xBotPost, 0.48, zp);
+      botPost.castShadow = true;
+      botPost.receiveShadow = true;
+      botPost.userData.isObstacleCollider = true;
+      group.add(botPost);
+
+      const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.215, 0.028, 0.215), woodMat);
+      capBrim.position.set(xBotPost, 0.974, zp);
+      capBrim.castShadow = true;
+      group.add(capBrim);
+
+      const capPyramid = new THREE.Mesh(new THREE.ConeGeometry(0.148, 0.065, 4), woodMat);
+      capPyramid.position.set(xBotPost, 1.02, zp);
+      capPyramid.rotation.y = Math.PI * 0.25;
+      capPyramid.castShadow = true;
+      group.add(capPyramid);
+
+      // Podwójna skośna drewniana poręcz wzdłuż biegu (górny masywny pochwyt + równoległa belka dolna)
+      addTimberRailXY(xTopPost, yGroundFloor + railH, xBotPost, railH, zp, 0.085, 0.095);
+      addTimberRailXY(xTopPost, yGroundFloor + railH - 0.26, xBotPost, railH - 0.26, zp, 0.06, 0.065);
+    }
+
+    // 4 kwadratowe słupy drewniane ganku (cokoły balustradowe z gzymsem + słupy nośne daszku)
+    const canopyPostTopY = yGroundFloor + 2.34;
+    const pedestalH = 0.92;
+    const upperColH = canopyPostTopY - (yGroundFloor + pedestalH);
+    const porchPostCoords = [
+      [xTopPost, zRailNorth],
+      [xTopPost, zRailSouth],
+      [xWestPost, zRailNorth],
+      [xWestPost, zRailSouth],
+    ];
+
+    for (const [px, pz] of porchPostCoords) {
+      // Kwadratowy cokół słupka balustradowego (Y = yGroundFloor .. +0.92 m)
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.155, pedestalH, 0.155), woodMat);
+      ped.position.set(px, yGroundFloor + pedestalH * 0.5, pz);
+      ped.castShadow = true;
+      ped.receiveShadow = true;
+      ped.userData.isObstacleCollider = true;
+      group.add(ped);
+
+      // Ozdobny kołnierz / gzyms cokołu
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.21), woodMat);
+      collar.position.set(px, yGroundFloor + pedestalH, pz);
+      collar.castShadow = true;
+      group.add(collar);
+
+      // Kwadratowy słup drewniany podtrzymujący daszek nad gankiem
+      const upperCol = new THREE.Mesh(new THREE.BoxGeometry(0.11, upperColH, 0.11), woodMat);
+      upperCol.position.set(px, yGroundFloor + pedestalH + upperColH * 0.5, pz);
+      upperCol.castShadow = true;
+      upperCol.userData.isObstacleCollider = true;
+      group.add(upperCol);
+    }
+
+    // Poziome drewniane poręcze zamykające północną i zachodnią krawędź podestu ganku
+    const northSpan = xTopPost - xWestPost;
+    for (const [yOff, hC, wC] of [[railH, 0.085, 0.095], [railH - 0.26, 0.06, 0.065]]) {
+      const nRail = new THREE.Mesh(new THREE.BoxGeometry(northSpan, hC, wC), woodMat);
+      nRail.position.set((xWestPost + xTopPost) * 0.5, yGroundFloor + yOff, zRailNorth);
+      nRail.castShadow = true;
+      group.add(nRail);
+
+      const westSpan = Math.abs(zRailSouth - zRailNorth);
+      const wRail = new THREE.Mesh(new THREE.BoxGeometry(wC, hC, westSpan), woodMat);
+      wRail.position.set(xWestPost, yGroundFloor + yOff, (zRailNorth + zRailSouth) * 0.5);
+      wRail.castShadow = true;
+      group.add(wRail);
+    }
+
+    // Bariery kolizyjne wokół podestu wejściowego (+1.60 m) i biegu schodów zewnętrznych
     const addPorchCollider = (cx, cz, sx, sz) => {
       const m = new THREE.Mesh(
         new THREE.BoxGeometry(sx, yGroundFloor + 0.95, sz),
@@ -1799,21 +1907,11 @@ export class BuildingBuilder {
       m.userData.isObstacleCollider = true;
       group.add(m);
     };
-    // Zachodnia i północna krawędź podestu ganku oraz północna krawędź stopni
-    addPorchCollider(xCenter - porchWidth * 0.5, (zWall + zOuter) * 0.5, 0.08, porchDepth);
+    addPorchCollider(xCenter - porchWidth * 0.5, zMid, 0.08, porchDepth);
     addPorchCollider(xCenter, zOuter, porchWidth, 0.08);
-    addPorchCollider(xStart + (stepsCount * stepRun) * 0.5, zWall - 1.16, stepsCount * stepRun, 0.08);
+    addPorchCollider(xStart + runTotal * 0.5, zRailNorth, runTotal, 0.08);
 
-    // 4. Daszek nad wejściem północnym kryty dachówką karpiówką (wsparty na 2 słupkach stalowych)
-    // Widoczny wyraźnie na zdjęciu PXL_20260815_083108470.jpg oraz Elewacji Północnej 1966 str. 8
-    const postGeo = new THREE.CylinderGeometry(0.035, 0.035, 2.35, 10);
-    const postL = new THREE.Mesh(postGeo, this.mats.railingSteel);
-    postL.position.set(xCenter - 0.72, yGroundFloor + 1.175, zOuter + 0.08);
-    postL.userData.isObstacleCollider = true;
-    const postR = new THREE.Mesh(postGeo, this.mats.railingSteel);
-    postR.position.set(xCenter + 0.72, yGroundFloor + 1.175, zOuter + 0.08);
-    postR.userData.isObstacleCollider = true;
-
+    // 4. Daszek nad wejściem północnym kryty dachówką karpiówką (wsparty na 4 drewnianych słupach)
     const canopyRoof = new THREE.Mesh(
       new THREE.ConeGeometry(1.32, 0.78, 4),
       this.mats.roofTileKarpiowka
@@ -1822,8 +1920,8 @@ export class BuildingBuilder {
     canopyRoof.scale.set(1.05, 1.0, 0.82);
     canopyRoof.position.set(xCenter, yGroundFloor + 2.68, zWall - 0.65);
     canopyRoof.castShadow = true;
+    group.add(canopyRoof);
 
-    group.add(postL, postR, canopyRoof);
     return group;
   }
 
@@ -1831,23 +1929,26 @@ export class BuildingBuilder {
     // Schody z werandy do ogrodu bezpośrednio przed przeszklonymi drzwiami w ścianie ZACHODNIEJ
     // (X = -8.20 m, oś Z = -4.925 m, Z od -5.48 do -4.37 m), dokładnie jak na fotografii z natury:
     // - górny podest przy progu drzwiowym,
-    // - stopnie wyłożone czerwoną terakotą/klinkierem schodzące na zachód (-X) do ogrodu,
-    // - obustronne smukłe stalowe poręcze na słupkach.
+    // - stopnie wyłożone czerwoną terakotą/klinkierem z bocznymi policzkami schodzące na zachód (-X),
+    // - obustronne ocynkowane (jasnoszare) poręcze z giętej rury stalowej: kotwione w ścianie werandy,
+    //   2 pionowe słupki wsporcze na stronę oraz charakterystyczne zaokrąglone wygięcie w dół u stóp schodów.
     const group = new THREE.Group();
     group.name = 'Garden_Veranda_Stairs';
 
     const steps = 8;
     const landingDepth = 0.52;
     const totalLength = BUILDING_DIMS.GARDEN_STAIRS_LENGTH; // 2.37 m łącznie z podestem
-    const runLength = totalLength - landingDepth;
+    const runLength = totalLength - landingDepth; // 1.85 m
     const stepRun = runLength / steps;
-    const stepRise = (yGroundFloor - 0.04) / steps;
+    const landingH = yGroundFloor - 0.04; // 1.56 m
+    const stepRise = landingH / steps;
     const xWall = BUILDING_DIMS.X_VERANDA_FACE; // -8.20 m
+    const xStepsStart = xWall - landingDepth; // -8.72 m
+    const xBottom = xWall - totalLength; // -10.57 m
     const zCenter = -4.925; // dokładnie w osi drzwi werandowych (Z od -5.35 do -4.50 m)
     const stairWidth = 1.12;
 
     // 1. Górny podest przed drzwiami werandy (X od -8.20 do -8.72 m)
-    const landingH = yGroundFloor - 0.04;
     const landingMesh = new THREE.Mesh(
       new THREE.BoxGeometry(landingDepth, landingH, stairWidth),
       this.mats.clinkerStairs
@@ -1858,9 +1959,8 @@ export class BuildingBuilder {
     group.add(landingMesh);
 
     // 2. Stopnie schodzące na zachód (-X) do ogrodu
-    const xStepsStart = xWall - landingDepth;
     for (let i = 0; i < steps; i++) {
-      const h = landingH - (i + 1) * stepRise + stepRise;
+      const h = landingH - i * stepRise;
       const sx = xStepsStart - (i + 0.5) * stepRun;
       const stepMesh = new THREE.Mesh(
         new THREE.BoxGeometry(stepRun + 0.02, h, stairWidth),
@@ -1872,29 +1972,77 @@ export class BuildingBuilder {
       group.add(stepMesh);
     }
 
-    // 3. Obustronne poręcze stalowe (lewa i prawa, jak na zdjęciu z ogrodu!)
-    const slopeAngle = Math.atan2(landingH, runLength);
-    const railLen = Math.hypot(runLength + landingDepth * 0.6, landingH);
+    // 3. Obustronne policzki klinkierowe + ocynkowane poręcze rurowe z giętym zejściem u dołu
+    const pipeMat = this.mats.zincFlashing;
+    const railH = 0.86;
+    const slopeLen = Math.hypot(runLength, landingH);
+    // Wektor kierunkowy w dół biegu (w kierunku -X, -Y)
+    const dirX = -runLength / slopeLen;
+    const dirY = -landingH / slopeLen;
+    const slopeRatio = landingH / runLength;
+    const xAnchor = xBottom + 0.07; // -10.50 m (punkt zakotwienia pionowej nogi u stóp schodów)
+
     for (const side of [-1, 1]) {
-      const zRail = zCenter + side * (stairWidth * 0.5 - 0.04);
+      const zRail = zCenter + side * (stairWidth * 0.5 - 0.055);
 
-      const handrail = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.018, 0.018, railLen, 8),
-        this.mats.railingSteel
+      // Skośna nakrywa policzka schodów (podstawa pod słupki poręczy, jak na zdjęciu)
+      const cheekCap = new THREE.Mesh(
+        new THREE.BoxGeometry(slopeLen + 0.06, 0.07, 0.11),
+        this.mats.clinkerStairs
       );
-      handrail.position.set(xWall - totalLength * 0.52, landingH * 0.5 + 0.86, zRail);
-      handrail.rotation.z = Math.PI * 0.5 - slopeAngle;
-      group.add(handrail);
+      cheekCap.position.set((xStepsStart + xBottom) * 0.5, landingH * 0.5 + 0.01, zRail);
+      cheekCap.rotation.z = Math.atan2(landingH, runLength);
+      cheekCap.castShadow = true;
+      cheekCap.receiveShadow = true;
+      group.add(cheekCap);
 
-      // Słupki podtrzymujące poręcz (u góry, w środku i u dołu biegu)
-      for (const t of [0.12, 0.55, 0.94]) {
-        const px = xWall - t * totalLength;
-        const pyBase = Math.max(0, landingH * (1 - Math.max(0, (t * totalLength - landingDepth) / runLength)));
+      // Ciągła gięta rura stalowa: ściana werandy -> gładkie załamanie -> spadek wzdłuż schodów -> łuk 90° w dół
+      const yTopRail = landingH + railH;
+      const p0 = new THREE.Vector3(xWall + 0.03, yTopRail, zRail); // zakotwienie w ścianie werandy
+      const p1 = new THREE.Vector3(xStepsStart + 0.16, yTopRail, zRail);
+      const cTop = new THREE.Vector3(xStepsStart, yTopRail, zRail);
+      const p2 = new THREE.Vector3(xStepsStart + 0.18 * dirX, yTopRail + 0.18 * dirY, zRail);
+
+      const yCornerBot = yTopRail + (xAnchor - xStepsStart) * slopeRatio;
+      const rBot = 0.34;
+      const p3 = new THREE.Vector3(xAnchor - rBot * dirX, yCornerBot - rBot * dirY, zRail);
+      const cBot = new THREE.Vector3(xAnchor, yCornerBot, zRail);
+      const p4 = new THREE.Vector3(xAnchor, yCornerBot - rBot, zRail);
+      const p5 = new THREE.Vector3(xAnchor, 0.05, zRail); // zakotwienie w dolnym stopniu / policzku
+
+      const railCurve = new THREE.CurvePath();
+      railCurve.add(new THREE.LineCurve3(p0, p1));
+      railCurve.add(new THREE.QuadraticBezierCurve3(p1, cTop, p2));
+      railCurve.add(new THREE.LineCurve3(p2, p3));
+      railCurve.add(new THREE.QuadraticBezierCurve3(p3, cBot, p4));
+      railCurve.add(new THREE.LineCurve3(p4, p5));
+
+      const railMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(railCurve, 44, 0.020, 10, false),
+        pipeMat
+      );
+      railMesh.castShadow = true;
+      group.add(railMesh);
+
+      // Rozetka / kołnierz mocujący rurę do ściany werandy
+      const wallFlange = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.042, 0.042, 0.016, 12),
+        pipeMat
+      );
+      wallFlange.rotation.z = Math.PI * 0.5;
+      wallFlange.position.set(xWall - 0.008, yTopRail, zRail);
+      group.add(wallFlange);
+
+      // 2 pionowe słupki wsporcze z rury ocynkowanej (dzielące bieg na 3 przęsła, jak na zdjęciu)
+      for (const px of [-9.15, -9.82]) {
+        const pyBase = landingH * ((px - xBottom) / runLength);
+        const postH = railH + 0.04;
         const post = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.015, 0.015, 0.86, 8),
-          this.mats.railingSteel
+          new THREE.CylinderGeometry(0.015, 0.015, postH, 8),
+          pipeMat
         );
-        post.position.set(px, pyBase + 0.43, zRail);
+        post.position.set(px, pyBase + railH * 0.5 - 0.01, zRail);
+        post.castShadow = true;
         group.add(post);
       }
 

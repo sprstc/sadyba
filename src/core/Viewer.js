@@ -7,20 +7,20 @@
 
 import * as THREE from 'three';
 import { Octree } from 'three/addons/math/Octree.js';
-import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js?v=20261226b';
-import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261226b';
-import { MaterialsManager } from '../models/Materials.js?v=20261226b';
-import { FoundationBuilder } from '../models/FoundationBuilder.js?v=20261226b';
-import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js?v=20261226b';
-import { BuildingBuilder } from '../models/BuildingBuilder.js?v=20261226b';
-import { RoofTrussBuilder } from '../models/RoofTrussBuilder.js?v=20261226b';
-import { SurroundingsBuilder } from '../models/SurroundingsBuilder.js?v=20261226b';
-import { HumanAvatar } from './HumanAvatar.js?v=20261226b';
-import { DoorManager } from './DoorManager.js?v=20261226b';
-import { SectionManager } from './SectionManager.js?v=20261226b';
-import { CameraManager } from './CameraManager.js?v=20261226b';
-import { SunAndAtmosphere } from './SunAndAtmosphere.js?v=20261226b';
-import { batchStaticLayer } from './GeometryBatcher.js?v=20261226b';
+import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js?v=20261227a';
+import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227a';
+import { MaterialsManager } from '../models/Materials.js?v=20261227a';
+import { FoundationBuilder } from '../models/FoundationBuilder.js?v=20261227a';
+import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js?v=20261227a';
+import { BuildingBuilder } from '../models/BuildingBuilder.js?v=20261227a';
+import { RoofTrussBuilder } from '../models/RoofTrussBuilder.js?v=20261227a';
+import { SurroundingsBuilder } from '../models/SurroundingsBuilder.js?v=20261227a';
+import { HumanAvatar } from './HumanAvatar.js?v=20261227a';
+import { DoorManager } from './DoorManager.js?v=20261227a';
+import { SectionManager } from './SectionManager.js?v=20261227a';
+import { CameraManager } from './CameraManager.js?v=20261227a';
+import { SunAndAtmosphere } from './SunAndAtmosphere.js?v=20261227a';
+import { batchStaticLayer } from './GeometryBatcher.js?v=20261227a';
 
 export class Viewer {
   constructor(container, labelsContainer, callbacks = {}) {

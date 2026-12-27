@@ -541,6 +541,12 @@ export class MaterialsManager {
         color: 0x7c4d25,
         roughness: 0.42,
       }),
+      porchWoodDark: new THREE.MeshStandardMaterial({
+        name: 'Ciemnobrązowe drewno malowane (poręcze i słupy ganku wejściowego)',
+        color: 0x543428,
+        roughness: 0.66,
+        metalness: 0.04,
+      }),
       garageDoorMat: new THREE.MeshStandardMaterial({
         name: 'Brama garażowa dwuskrzydłowa stalowo-drewniana',
         color: 0x334155,
