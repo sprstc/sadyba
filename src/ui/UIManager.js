@@ -5,6 +5,7 @@
  */
 
 import { ROOMS_SPEC } from '../data/houseSpec.js';
+import { HEAT_PUMP_VARIANTS, getHeatPumpVariant } from '../data/heatPumpSimSpec.js?v=20261228a';
 import {
   LEVELS,
   WHOLE_BUILDING,
@@ -37,6 +38,7 @@ export class UIManager {
     this.bindSectionAccordions();
     this.bindZenAndFullscreen();
     this.bindModeButtons();
+    this.bindHeatPumpControls();
     this.bindSlidersAndCuts();
     this.bindLayerCheckboxes();
     this.bindCameraPresets();
@@ -681,6 +683,7 @@ export class UIManager {
     if (sidebarPins) sidebarPins.textContent = isPins ? '📍 Piny: WŁ.' : '📍 Piny Z1–14';
 
     this.syncSolarPVUI();
+    this.syncHeatPumpUI();
 
     const diffLegend = document.getElementById('diff-legend');
     diffLegend?.classList.toggle('hidden', !isDiff);
@@ -688,10 +691,13 @@ export class UIManager {
     const sub = document.getElementById('brand-sub-text');
     if (sub) {
       if (isReno) {
+        const extras = [];
+        if (this.viewer.layerStates.solarPV) extras.push('PV / BIPV 8,67 kWp');
+        if (this.viewer.layerStates.heatPump) extras.push('Pompa Ciepła 3D');
         sub.textContent = isDiff
           ? 'Projekt przebudowy · Tryb Diff (Wyburzenia / Nowe)'
-          : this.viewer.layerStates.solarPV
-            ? 'Projekt przebudowy · ZMIANY 1–14 + PV / BIPV 8,67 kWp'
+          : extras.length
+            ? `Projekt przebudowy · ZMIANY 1–14 + ${extras.join(' + ')}`
             : 'Projekt przebudowy · ZMIANY 1–14 + taras drewniany';
       } else if (era === '1955') {
         sub.textContent = 'Cyfrowy bliźniak · Projekt pierwotny 1955';
@@ -732,6 +738,171 @@ export class UIManager {
     this.syncRenovationUI();
     if (next && flyIfEnabling) {
       this.viewer.cameraManager.setPreset('solar-pv');
+    }
+  }
+
+  bindHeatPumpControls() {
+    this.renderHeatPumpButtons();
+
+    document.getElementById('btn-header-hp')?.addEventListener('click', () => {
+      this.toggleHeatPumpUI(true);
+    });
+
+    document.getElementById('btn-sidebar-hp')?.addEventListener('click', () => {
+      this.toggleHeatPumpUI(true);
+    });
+
+    document.querySelectorAll('input[data-hp-overlay]').forEach((cb) => {
+      cb.addEventListener('change', (e) => {
+        const key = e.target.getAttribute('data-hp-overlay');
+        this.viewer.setHeatPumpOverlay(key, e.target.checked);
+      });
+    });
+
+    this.viewer.callbacks.onHeatPumpChanged = () => {
+      this.syncHeatPumpUI();
+    };
+
+    this.syncHeatPumpUI();
+  }
+
+  renderHeatPumpButtons() {
+    const container = document.getElementById('hp-variant-buttons');
+    if (!container) return;
+    container.innerHTML = '';
+
+    for (const v of HEAT_PUMP_VARIANTS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const vClass = v.verdict === 'PASS' ? 'verdict-pass' : v.verdict === 'WARN' ? 'verdict-warn' : 'verdict-fail';
+      btn.className = `hp-var-btn ${vClass}${v.isWinner ? ' is-winner' : ''}`;
+      btn.setAttribute('data-hp-variant', v.id);
+      btn.setAttribute('title', `${v.title} — ${v.verdict} (${v.score}/100)`);
+      btn.innerHTML = `<span>${v.shortLabel}</span><span class="hp-var-tag">${v.score.toFixed(0)} pkt</span>`;
+      btn.addEventListener('click', () => {
+        if (this.viewer.eraMode !== 'renovation') {
+          this.viewer._heatPumpUserOverride = true;
+          this.viewer.layerStates.heatPump = true;
+          this.setEraModeUI('renovation');
+          this.viewer.sectionManager.resetAll();
+          const cutY = document.getElementById('slider-cut-y');
+          const valY = document.getElementById('val-cut-y');
+          if (cutY) cutY.value = '11.5';
+          if (valY) valY.textContent = 'WYŁ.';
+          this.selectLevel(WHOLE_BUILDING.key, false);
+        } else if (!this.viewer.layerStates.heatPump) {
+          this.viewer.setHeatPumpEnabled(true);
+        }
+        const selected = this.viewer.setHeatPumpVariant(v.id);
+        this.syncHeatPumpUI();
+        this.viewer.cameraManager.focusOnHeatPumpVariant(selected);
+      });
+      container.appendChild(btn);
+    }
+  }
+
+  toggleHeatPumpUI(flyIfEnabling = false) {
+    const next = !this.viewer.layerStates.heatPump;
+    if (next) {
+      const sec = document.getElementById('section-heat-pump');
+      if (sec && sec.classList.contains('section-folded')) {
+        sec.classList.remove('section-folded');
+        const foldBtn = sec.querySelector('.btn-section-fold');
+        if (foldBtn) foldBtn.textContent = '▾';
+      }
+      if (this.viewer.eraMode !== 'renovation') {
+        this.viewer._heatPumpUserOverride = true;
+        this.viewer.layerStates.heatPump = true;
+        this.setEraModeUI('renovation');
+      } else {
+        this.viewer.setHeatPumpEnabled(true);
+        this.syncRenovationUI();
+      }
+      if (flyIfEnabling) {
+        this.viewer.sectionManager.resetAll();
+        this.viewer.cameraManager.setPreset('heat-pump');
+      }
+      return;
+    }
+    this.viewer.setHeatPumpEnabled(false);
+    this.syncRenovationUI();
+  }
+
+  syncHeatPumpUI() {
+    const hpOn = Boolean(this.viewer.layerStates.heatPump);
+    const cb = document.querySelector('input[data-layer="heatPump"]');
+    if (cb) cb.checked = hpOn;
+    document.getElementById('btn-header-hp')?.classList.toggle('active', hpOn);
+    const sidebarHp = document.getElementById('btn-sidebar-hp');
+    sidebarHp?.classList.toggle('active', hpOn);
+    if (sidebarHp) {
+      sidebarHp.textContent = hpOn ? '🌡️ Pompa Ciepła (3D): WŁ.' : '🌡️ Symulacja Pompy Ciepła (3D)';
+    }
+
+    const activeData = typeof this.viewer.getActiveHeatPumpData === 'function'
+      ? this.viewer.getActiveHeatPumpData()
+      : getHeatPumpVariant(null);
+
+    document.querySelectorAll('button[data-hp-variant]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-hp-variant') === activeData.id);
+    });
+
+    document.querySelectorAll('input[data-hp-overlay]').forEach((ov) => {
+      const key = ov.getAttribute('data-hp-overlay');
+      if (this.viewer.heatPumpOverlays && key in this.viewer.heatPumpOverlays) {
+        ov.checked = Boolean(this.viewer.heatPumpOverlays[key]);
+      }
+    });
+
+    this.updateHeatPumpTelemetryUI(activeData);
+  }
+
+  updateHeatPumpTelemetryUI(v) {
+    if (!v) return;
+    const titleEl = document.getElementById('hp-tel-title');
+    const verdictEl = document.getElementById('hp-tel-verdict');
+    const pipeEl = document.getElementById('hp-tel-pipe');
+    const capexEl = document.getElementById('hp-tel-capex');
+    const nbEl = document.getElementById('hp-tel-noise-bound');
+    const nwEl = document.getElementById('hp-tel-noise-win');
+    const wtEl = document.getElementById('hp-tel-wt');
+    const r290El = document.getElementById('hp-tel-r290');
+    const passEl = document.getElementById('hp-tel-passage');
+    const scoreEl = document.getElementById('hp-tel-score');
+    const noteEl = document.getElementById('hp-tel-note');
+
+    if (titleEl) titleEl.textContent = v.title;
+    if (verdictEl) {
+      verdictEl.textContent = v.isWinner ? 'PASS ★' : v.verdict;
+      verdictEl.className = `hp-badge hp-badge-${v.verdict.toLowerCase()}`;
+    }
+    if (pipeEl) {
+      pipeEl.textContent = `${v.pipe.totalLengthM.toFixed(1).replace('.', ',')} m / ${v.hydraulics.dpTotalKpa.toFixed(1).replace('.', ',')} kPa`;
+    }
+    if (capexEl) {
+      const fmt = v.capexPln.toLocaleString('pl-PL');
+      capexEl.textContent = `${fmt} zł`;
+    }
+    if (nbEl) {
+      nbEl.textContent = `${v.acoustics.nightBoundaryDb.toFixed(1).replace('.', ',')} / ${v.acoustics.dayMaxBoundaryDb.toFixed(1).replace('.', ',')} dB`;
+    }
+    if (nwEl) {
+      nwEl.textContent = `${v.acoustics.maxWinNightDb.toFixed(1).replace('.', ',')} / ${v.acoustics.maxWinDayDb.toFixed(1).replace('.', ',')} dB`;
+    }
+    if (wtEl) {
+      wtEl.textContent = `${v.wt.verdict} (${v.wt.minNominalM.toFixed(2).replace('.', ',')} m)`;
+    }
+    if (r290El) {
+      r290El.textContent = v.r290.verdict;
+    }
+    if (passEl) {
+      passEl.textContent = `${v.circulation.northPassageM.toFixed(2).replace('.', ',')} m`;
+    }
+    if (scoreEl) {
+      scoreEl.textContent = `${v.score.toFixed(1).replace('.', ',')} / 100 (#${v.rank})`;
+    }
+    if (noteEl) {
+      noteEl.textContent = v.notePl;
     }
   }
 
@@ -1021,6 +1192,9 @@ export class UIManager {
         if (layerKey === 'solarPV') {
           this.viewer.setSolarPVEnabled(e.target.checked);
           this.syncRenovationUI();
+        } else if (layerKey === 'heatPump') {
+          this.viewer.setHeatPumpEnabled(e.target.checked);
+          this.syncRenovationUI();
         } else {
           this.viewer.setLayerVisibility(layerKey, e.target.checked);
         }
@@ -1059,6 +1233,28 @@ export class UIManager {
             this.setEraModeUI('renovation');
           } else {
             this.viewer.setSolarPVEnabled(true);
+            this.syncRenovationUI();
+          }
+          this.viewer.sectionManager.resetAll();
+          const cutY = document.getElementById('slider-cut-y');
+          const valY = document.getElementById('val-cut-y');
+          if (cutY) cutY.value = '11.5';
+          if (valY) valY.textContent = 'WYŁ.';
+          this.selectLevel(WHOLE_BUILDING.key, false);
+        } else if (camKey === 'heat-pump') {
+          // Widok symulacji 3D posadowienia pompy ciepła: włącz Przebudowę + warstwę PC, rozwiń sekcję i wyłącz przekroje
+          const sec = document.getElementById('section-heat-pump');
+          if (sec && sec.classList.contains('section-folded')) {
+            sec.classList.remove('section-folded');
+            const foldBtn = sec.querySelector('.btn-section-fold');
+            if (foldBtn) foldBtn.textContent = '▾';
+          }
+          this.viewer._heatPumpUserOverride = true;
+          this.viewer.layerStates.heatPump = true;
+          if (this.viewer.eraMode !== 'renovation') {
+            this.setEraModeUI('renovation');
+          } else {
+            this.viewer.setHeatPumpEnabled(true);
             this.syncRenovationUI();
           }
           this.viewer.sectionManager.resetAll();

@@ -515,6 +515,10 @@ export class CameraManager {
         pos: new THREE.Vector3(-18.2, 9.8, -11.4),
         target: new THREE.Vector3(-4.8, 5.6, -3.0),
       },
+      'heat-pump': {
+        pos: new THREE.Vector3(-11.5, 8.2, -16.2),
+        target: new THREE.Vector3(-5.2, 0.8, -5.0),
+      },
       north: {
         pos: new THREE.Vector3(0.0, 4.8, -19.5),
         target: new THREE.Vector3(0.0, 4.0, -3.0),
@@ -617,6 +621,32 @@ export class CameraManager {
       endTarget: lookTarget,
       progress: 0,
       duration: 0.75,
+    };
+  }
+
+  /**
+   * Płynny przelot kamery do wskazanego wariantu posadowienia pompy ciepła.
+   */
+  focusOnHeatPumpVariant(variant) {
+    if (!variant) return;
+    if (this.walkMode) {
+      this.setWalkMode(false);
+    }
+    const vx = typeof variant.x === 'number' ? variant.x : (variant.pos?.x ?? -9.45);
+    const vy = typeof variant.y === 'number' ? variant.y : (variant.pos?.y ?? 0.65);
+    const vz = typeof variant.z === 'number' ? variant.z : (variant.pos?.z ?? -6.55);
+    const target = new THREE.Vector3(vx, Math.max(0.55, vy + 0.45), vz);
+    const offsetX = vx < -6 ? -4.8 : vx > 4 ? 5.2 : -3.8;
+    const endPos = new THREE.Vector3(vx + offsetX, 5.6, vz - 7.8);
+    this.controls.autoRotate = false;
+    if (this.onCameraActivity) this.onCameraActivity();
+    this.transition = {
+      startPos: this.camera.position.clone(),
+      endPos,
+      startTarget: this.controls.target.clone(),
+      endTarget: target,
+      progress: 0,
+      duration: 0.8,
     };
   }
 

@@ -9,17 +9,19 @@ import * as THREE from 'three';
 import { Octree } from 'three/addons/math/Octree.js';
 import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js?v=20261227j';
 import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227j';
-import { MaterialsManager } from '../models/Materials.js?v=20261227j';
+import { MaterialsManager } from '../models/Materials.js?v=20261228a';
 import { FoundationBuilder } from '../models/FoundationBuilder.js?v=20261227j';
 import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js?v=20261227j';
 import { BuildingBuilder } from '../models/BuildingBuilder.js?v=20261227j';
 import { RoofTrussBuilder } from '../models/RoofTrussBuilder.js?v=20261227j';
 import { SolarPVBuilder } from '../models/SolarPVBuilder.js?v=20261227j';
+import { HeatPumpBuilder } from '../models/HeatPumpBuilder.js?v=20261228a';
+import { HEAT_PUMP_DEFAULT_VARIANT_ID, getHeatPumpVariant } from '../data/heatPumpSimSpec.js?v=20261228a';
 import { SurroundingsBuilder } from '../models/SurroundingsBuilder.js?v=20261227j';
 import { HumanAvatar } from './HumanAvatar.js?v=20261227j';
 import { DoorManager } from './DoorManager.js?v=20261227j';
 import { SectionManager } from './SectionManager.js?v=20261227j';
-import { CameraManager } from './CameraManager.js?v=20261227j';
+import { CameraManager } from './CameraManager.js?v=20261228a';
 import { SunAndAtmosphere } from './SunAndAtmosphere.js?v=20261227j';
 import { batchStaticLayer } from './GeometryBatcher.js?v=20261227j';
 
@@ -135,6 +137,7 @@ export class Viewer {
 
     this.layerStates = {
       solarPV: false,
+      heatPump: false,
       roofCover: true,
       roofTruss: true,
       atticWalls: true,
@@ -149,6 +152,17 @@ export class Viewer {
       dimensions: false,
     };
     this._solarPVUserOverride = null;
+    this._heatPumpUserOverride = null;
+    this.heatPumpVariantId = HEAT_PUMP_DEFAULT_VARIANT_ID;
+    this.heatPumpOverlays = {
+      zones: true,
+      isophones: true,
+      pipes: true,
+      variants: true,
+    };
+    this._heatPumpGroup = null;
+    this._heatPumpOverlayGroups = null;
+    this._heatPumpBuilder = new HeatPumpBuilder(this.materials);
 
     this.layerMap = {};
     this.interactiveRooms = [];
@@ -184,6 +198,7 @@ export class Viewer {
     this.setupLighting();
     this.buildSurroundingsAndDimensions();
     this.buildHouseSegments(true);
+    this.rebuildHeatPumpLayer();
     this.bindInteractionEvents();
   }
 
@@ -439,6 +454,7 @@ export class Viewer {
 
     this.layerMap = {
       solarPV: [g.solarPVGroup],
+      heatPump: [this._heatPumpGroup],
       roofCover: [g.roofCoverGroup, getA('Layer_RoofCover')],
       roofTruss: [g.roofTrussGroup, getA('Layer_RoofTruss')],
       atticWalls: [g.atticWallsGroup, getA('Layer_AtticWalls')],
@@ -641,6 +657,7 @@ export class Viewer {
     const roots = [this.segmentBRoot];
     if (this.surroundingsGroup) roots.push(this.surroundingsGroup);
     if (this.utilityPoleGroup) roots.push(this.utilityPoleGroup);
+    if (this._heatPumpGroup) roots.push(this._heatPumpGroup);
     if (this.isTwinMode && this.segmentARoot) roots.push(this.segmentARoot);
 
     const _v1 = new THREE.Vector3();
@@ -668,6 +685,7 @@ export class Viewer {
         if (!isHierarchyVisible(child)) return;
         if (child.userData && child.userData.roomSpec) return;
         if (hasFlagInAncestors(child, 'isDiffGhost')) return;
+        if (hasFlagInAncestors(child, 'noWalkCollide')) return;
         if (isInsideLayer(child, 'Layer_Vines') || isInsideLayer(child, 'Layer_Dimensions')) return;
         if (hasFlagInAncestors(child, 'isInteractiveDoor')) return;
         if (child.geometry.type === 'TorusGeometry') return;
@@ -794,8 +812,16 @@ export class Viewer {
       if (this._solarPVUserOverride !== false) {
         this.layerStates.solarPV = true;
       }
-    } else if (this._solarPVUserOverride !== true) {
-      this.layerStates.solarPV = false;
+      if (this._heatPumpUserOverride !== false) {
+        this.layerStates.heatPump = true;
+      }
+    } else {
+      if (this._solarPVUserOverride !== true) {
+        this.layerStates.solarPV = false;
+      }
+      if (this._heatPumpUserOverride !== true) {
+        this.layerStates.heatPump = false;
+      }
     }
     this.buildHouseSegments(era !== '1955');
     if (this.callbacks.onEraChanged) {
@@ -813,6 +839,76 @@ export class Viewer {
   }
 
   /**
+   * Buduje / odświeża warstwę Layer_HeatPump (Vaillant aroTHERM plus VWL 75/6 A).
+   * Tylko bryła jednostki i fundament biorą udział w kolizjach spaceru; wszystkie
+   * nakładki mają userData.noBatch = true i userData.noWalkCollide = true.
+   */
+  rebuildHeatPumpLayer() {
+    if (this._heatPumpGroup) {
+      this.scene.remove(this._heatPumpGroup);
+      this._heatPumpGroup.traverse((child) => {
+        if (child.geometry && typeof child.geometry.dispose === 'function') {
+          child.geometry.dispose();
+        }
+        if (child.isSprite && child.material) {
+          if (child.material.map) child.material.map.dispose();
+          child.material.dispose();
+        }
+      });
+      this._heatPumpGroup = null;
+      this._heatPumpOverlayGroups = null;
+    }
+
+    const { heatPumpGroup, overlayGroups } = this._heatPumpBuilder.build({
+      variantId: this.heatPumpVariantId,
+      overlays: this.heatPumpOverlays,
+    });
+    heatPumpGroup.visible = Boolean(this.layerStates.heatPump);
+    this._heatPumpGroup = heatPumpGroup;
+    this._heatPumpOverlayGroups = overlayGroups;
+    this.scene.add(heatPumpGroup);
+    this._rebuildLayerMap();
+    this._collidersDirty = true;
+    if (this.cameraManager && this.cameraManager.walkMode) {
+      this.updateWalkColliders();
+    }
+    this.requestRender(true);
+  }
+
+  setHeatPumpEnabled(enabled) {
+    const next = Boolean(enabled);
+    this._heatPumpUserOverride = next;
+    if (!this._heatPumpGroup) {
+      this.rebuildHeatPumpLayer();
+    }
+    this.setLayerVisibility('heatPump', next);
+  }
+
+  setHeatPumpVariant(variantId) {
+    const target = getHeatPumpVariant(variantId);
+    this.heatPumpVariantId = target.id;
+    this.rebuildHeatPumpLayer();
+    if (this.callbacks.onHeatPumpChanged) {
+      this.callbacks.onHeatPumpChanged(target);
+    }
+    return target;
+  }
+
+  setHeatPumpOverlay(key, enabled) {
+    if (!(key in this.heatPumpOverlays)) return;
+    const next = Boolean(enabled);
+    this.heatPumpOverlays[key] = next;
+    if (this._heatPumpOverlayGroups && this._heatPumpOverlayGroups[key]) {
+      this._heatPumpOverlayGroups[key].visible = next;
+    }
+    this.requestRender(false);
+  }
+
+  getActiveHeatPumpData() {
+    return getHeatPumpVariant(this.heatPumpVariantId);
+  }
+
+  /**
    * Włącza/wyłącza tryb Diff (wyburzenia na czerwono / nowe elementy na zielono).
    * Jeśli użytkownik jest w stanie obecnym, automatycznie przełącza na tryb Przebudowa.
    */
@@ -825,6 +921,9 @@ export class Viewer {
       this.eraMode = 'renovation';
       if (this._solarPVUserOverride !== false) {
         this.layerStates.solarPV = true;
+      }
+      if (this._heatPumpUserOverride !== false) {
+        this.layerStates.heatPump = true;
       }
     }
     this.buildHouseSegments(this.eraMode !== '1955');

@@ -3,9 +3,9 @@
  * Punkt wejściowy aplikacji Cyfrowego Bliźniaka Architektonicznego 3D (Segment Bliźniaczy, 1955 / 1966 / 2026).
  */
 
-import { AuthGate } from './core/AuthGate.js?v=20261227j';
-import { Viewer } from './core/Viewer.js?v=20261227j';
-import { UIManager } from './ui/UIManager.js?v=20261227j';
+import { AuthGate } from './core/AuthGate.js?v=20261228a';
+import { Viewer } from './core/Viewer.js?v=20261228a';
+import { UIManager } from './ui/UIManager.js?v=20261228a';
 
 window.addEventListener('DOMContentLoaded', async () => {
   const container = document.getElementById('canvas-container');
@@ -30,6 +30,11 @@ window.addEventListener('DOMContentLoaded', async () => {
   window.archDigitalTwin = { viewer, ui, authGate };
 
   viewer.start();
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('view') === 'heat-pump' || window.location.hash === '#heat-pump') {
+    ui.toggleHeatPumpUI(true);
+  }
 
   // Odświeżenie geometrii tylko jeśli wymiary faktycznie uległy zmianie po schowaniu klawiatury
   setTimeout(() => viewer.handleResize(), 250);

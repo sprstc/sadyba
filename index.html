@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./src/styles/main.css?v=20261227j" />
+  <link rel="stylesheet" href="./src/styles/main.css?v=20261228a" />
 
   <!-- Importmap dla Three.js r160 ES Modules (Zero-build pipeline) -->
   <script type="importmap">
@@ -155,6 +155,9 @@
       <button id="btn-header-pv" class="btn-secondary btn-pv-pill" type="button" title="Instalacja PV / BIPV (Wariant R5 – 8,67 kWp: dach W, lukarny E/W, 2× pergola BIPV)">
         ☀️ <span class="btn-label">PV 8,7 kWp</span>
       </button>
+      <button id="btn-header-hp" class="btn-secondary btn-hp-pill" type="button" title="Symulacja 3D posadowienia pompy ciepła Vaillant aroTHERM plus VWL 75/6 A (WT §138, R290, izofony, rury)">
+        🌡️ <span class="btn-label">Pompa Ciepła</span>
+      </button>
     </div>
 
     <nav class="header-actions" aria-label="Akcje">
@@ -222,6 +225,7 @@
             <button id="btn-sidebar-pins" class="btn-mini active" type="button" title="Pokaż klikalne znaczniki zmian Z1–Z14 w 3D">📍 Piny Z1–14</button>
           </div>
           <button id="btn-sidebar-pv" class="btn-mini btn-block btn-pv-sidebar mt-6" type="button" title="Pokaż / ukryj warstwę instalacji PV / BIPV (Wariant R5: 8,67 kWp)">☀️ Instalacja PV / BIPV (R5)</button>
+          <button id="btn-sidebar-hp" class="btn-mini btn-block btn-hp-sidebar mt-6" type="button" title="Pokaż / ukryj symulację 3D posadowienia pompy ciepła Vaillant aroTHERM plus (R290)">🌡️ Symulacja Pompy Ciepła (3D)</button>
           <div class="mt-8">
             <span class="sub-control-label">Salon i Jadalnia (Parter)</span>
             <div class="segmented-control mt-4" role="group" aria-label="Układ salonu i jadalni">
@@ -268,6 +272,43 @@
         </div>
       </section>
 
+      <!-- Pompa Ciepła (Symulacja 3D posadowienia) -->
+      <section id="section-heat-pump" class="control-group" data-collapsible-section>
+        <div class="group-title-row section-toggle-header">
+          <span class="group-title">🌡️ Pompa Ciepła (Symulacja 3D)</span>
+          <button class="btn-section-fold" type="button" aria-label="Zwiń / rozwiń sekcję">▾</button>
+        </div>
+        <div class="section-body">
+          <span class="sub-control-label">Wariant lokalizacji (VWL 75/6 A · R290)</span>
+          <div id="hp-variant-buttons" class="hp-variant-grid" role="group" aria-label="Wybór wariantu pompy ciepła">
+            <!-- Generowane przez UIManager.js z heatPumpSimSpec.js -->
+          </div>
+          <div class="hp-overlays-grid">
+            <label class="layer-toggle"><input type="checkbox" data-hp-overlay="zones" checked /><span class="toggle-box"></span><span class="toggle-name">Strefy WT 3m &amp; R290</span></label>
+            <label class="layer-toggle"><input type="checkbox" data-hp-overlay="isophones" checked /><span class="toggle-box"></span><span class="toggle-name">Izofony hałasu dB</span></label>
+            <label class="layer-toggle"><input type="checkbox" data-hp-overlay="pipes" checked /><span class="toggle-box"></span><span class="toggle-name">Trasa rur do Z5</span></label>
+            <label class="layer-toggle"><input type="checkbox" data-hp-overlay="variants" checked /><span class="toggle-box"></span><span class="toggle-name">Warianty W1–W6</span></label>
+          </div>
+          <div id="hp-telemetry" class="hp-telemetry">
+            <div class="hp-tel-header">
+              <span id="hp-tel-title" class="hp-tel-title">Wariant PC</span>
+              <span id="hp-tel-verdict" class="hp-badge hp-badge-pass">PASS</span>
+            </div>
+            <div class="hp-tel-grid">
+              <div class="hp-tel-item"><span class="hp-tel-label">Rura / Δp</span><span id="hp-tel-pipe" class="hp-tel-val">—</span></div>
+              <div class="hp-tel-item"><span class="hp-tel-label">CAPEX różn.</span><span id="hp-tel-capex" class="hp-tel-val">—</span></div>
+              <div class="hp-tel-item"><span class="hp-tel-label">Granica N / D</span><span id="hp-tel-noise-bound" class="hp-tel-val">—</span></div>
+              <div class="hp-tel-item"><span class="hp-tel-label">Okna N / D</span><span id="hp-tel-noise-win" class="hp-tel-val">—</span></div>
+              <div class="hp-tel-item"><span class="hp-tel-label">WT §138 (3m)</span><span id="hp-tel-wt" class="hp-tel-val">—</span></div>
+              <div class="hp-tel-item"><span class="hp-tel-label">R290 (1m)</span><span id="hp-tel-r290" class="hp-tel-val">—</span></div>
+              <div class="hp-tel-item"><span class="hp-tel-label">Przejście płn.</span><span id="hp-tel-passage" class="hp-tel-val">—</span></div>
+              <div class="hp-tel-item"><span class="hp-tel-label">Wynik rank.</span><span id="hp-tel-score" class="hp-tel-val gold-text">—</span></div>
+            </div>
+            <div id="hp-tel-note" class="hp-tel-note">Wybierz wariant lub aktywuj warstwę 3D, aby porównać parametry.</div>
+          </div>
+        </div>
+      </section>
+
       <!-- Warstwy modelu -->
       <section class="control-group section-folded" data-collapsible-section>
         <div class="group-title-row section-toggle-header">
@@ -277,6 +318,7 @@
         <div class="section-body">
           <div class="layers-grid">
             <label class="layer-toggle"><input type="checkbox" data-layer="solarPV" /><span class="toggle-box"></span><span class="toggle-name">☀️ Instalacja PV / BIPV (8,7 kWp)</span></label>
+            <label class="layer-toggle"><input type="checkbox" data-layer="heatPump" /><span class="toggle-box"></span><span class="toggle-name">🌡️ Pompa Ciepła (symulacja 3D)</span></label>
             <label class="layer-toggle"><input type="checkbox" data-layer="roofCover" checked /><span class="toggle-box"></span><span class="toggle-name">Pokrycie dachu</span></label>
             <label class="layer-toggle"><input type="checkbox" data-layer="roofTruss" checked /><span class="toggle-box"></span><span class="toggle-name">Więźba i komin</span></label>
             <label class="layer-toggle"><input type="checkbox" data-layer="atticWalls" checked /><span class="toggle-box"></span><span class="toggle-name">Poddasze</span></label>
@@ -415,6 +457,7 @@
       <button class="btn-cam" data-cam="east" type="button" title="Elewacja wschodnia – od ulicy">🏛️ Ulica</button>
       <button class="btn-cam" data-cam="west" type="button" title="Elewacja zachodnia – od ogrodu">🌿 Ogród</button>
       <button class="btn-cam btn-cam-pv" data-cam="solar-pv" type="button" title="Widok instalacji PV / BIPV (Wariant R5: dach W, lukarny E/W, obie pergole BIPV)">☀️ PV / BIPV</button>
+      <button class="btn-cam btn-cam-hp" data-cam="heat-pump" type="button" title="Widok symulacji 3D posadowienia pompy ciepła (WT §138, R290, izofony hałasu i trasa rur do Z5)">🌡️ Pompa Ciepła</button>
       <button class="btn-cam" data-cam="north" type="button" title="Elewacja północna – wejście">🚪 Wejście</button>
       <button class="btn-cam" data-cam="top" type="button" title="Rzut z góry">🗺️ Z góry</button>
       <button class="btn-cam" data-cam="section" type="button" title="Przekrój jak w operacie 1966">🔪 Przekrój</button>
@@ -473,6 +516,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./src/main.js?v=20261227j"></script>
+  <script type="module" src="./src/main.js?v=20261228a"></script>
 </body>
 </html>
