@@ -16,7 +16,7 @@
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { ELEVATIONS } from '../data/houseSpec.js?v=20261227i';
+import { ELEVATIONS } from '../data/houseSpec.js?v=20261227j';
 
 const LAT_RAD = THREE.MathUtils.degToRad(52.23);
 
@@ -482,7 +482,7 @@ export class SunAndAtmosphere {
   applyCeilingShadowClipping(root, castShadowWhenClipped) {
     this.ceilingCastsShadowsInCut = Boolean(castShadowWhenClipped);
     if (!root) return;
-    const ceilingLayerNames = new Set(['Layer_RoofCover', 'Layer_Klein_Slabs']);
+    const ceilingLayerNames = new Set(['Layer_RoofCover', 'Layer_Klein_Slabs', 'Layer_SolarPV']);
     root.traverse((obj) => {
       if (!obj.isMesh || !obj.material) return;
       let cur = obj;

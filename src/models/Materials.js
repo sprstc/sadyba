@@ -392,6 +392,33 @@ export class MaterialsManager {
       ctx.quadraticCurveTo(w * 0.55, h * 0.12, w * 0.80, h * 0.44);
       ctx.stroke();
     }, 1, 1);
+
+    // 18. Monokrystaliczne ogniwa Full Black (N-Type ABC / HPBC 2.0 – bez przednich busbarów)
+    this.textures.pvFullBlack = this._createCanvasTexture(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#090c12';
+      ctx.fillRect(0, 0, w, h);
+      const cols = 6;
+      const rows = 12;
+      const cw = w / cols;
+      const ch = h / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = c * cw;
+          const y = r * ch;
+          const tint = ((r * 7 + c * 11) % 7) - 3;
+          const grad = ctx.createLinearGradient(x, y, x + cw, y + ch);
+          grad.addColorStop(0, `rgb(${12 + tint}, ${16 + tint}, ${26 + tint})`);
+          grad.addColorStop(0.5, `rgb(${16 + tint}, ${22 + tint}, ${36 + tint})`);
+          grad.addColorStop(1, `rgb(${10 + tint}, ${14 + tint}, ${23 + tint})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(x + 1.2, y + 1.2, cw - 2.4, ch - 2.4);
+          // Subtelna czarna przerwa między ogniwami (ZeroGap / Full Black)
+          ctx.strokeStyle = 'rgba(4, 6, 10, 0.88)';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(x + 0.6, y + 0.6, cw - 1.2, ch - 1.2);
+        }
+      }
+    }, 1, 1);
   }
 
   _initMaterials() {
@@ -907,6 +934,39 @@ export class MaterialsManager {
         transparent: true,
         opacity: 0.72,
         depthWrite: false,
+      }),
+
+      // ======================================================================
+      // MATERIAŁY INSTALACJI FOTOWOLTAICZNEJ PV / BIPV (WARIANT R5)
+      // ======================================================================
+      pvFullBlack: new THREE.MeshStandardMaterial({
+        name: 'Moduł PV Full Black (N-Type ABC / HPBC 2.0)',
+        map: this.textures.pvFullBlack,
+        color: 0xffffff,
+        roughness: 0.16,
+        metalness: 0.36,
+      }),
+      pvFrameBlack: new THREE.MeshStandardMaterial({
+        name: 'Rama aluminiowa anodowana czarna / stelaż PV',
+        color: 0x161b24,
+        roughness: 0.38,
+        metalness: 0.72,
+      }),
+      bipvPergolaGlass: new THREE.MeshStandardMaterial({
+        name: 'Szkło bezpieczne laminowane pergoli BIPV (przezierne)',
+        color: 0xc8e1f5,
+        transparent: true,
+        opacity: 0.24,
+        roughness: 0.08,
+        metalness: 0.22,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+      bipvSolarCell: new THREE.MeshStandardMaterial({
+        name: 'Ogniwo krzemowe bifacial pergoli BIPV (półcień ~25–30%)',
+        color: 0x0d1424,
+        roughness: 0.18,
+        metalness: 0.44,
       }),
     };
 

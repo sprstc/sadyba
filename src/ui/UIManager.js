@@ -680,6 +680,8 @@ export class UIManager {
     sidebarPins?.classList.toggle('active', isPins && isReno);
     if (sidebarPins) sidebarPins.textContent = isPins ? '📍 Piny: WŁ.' : '📍 Piny Z1–14';
 
+    this.syncSolarPVUI();
+
     const diffLegend = document.getElementById('diff-legend');
     diffLegend?.classList.toggle('hidden', !isDiff);
 
@@ -688,7 +690,9 @@ export class UIManager {
       if (isReno) {
         sub.textContent = isDiff
           ? 'Projekt przebudowy · Tryb Diff (Wyburzenia / Nowe)'
-          : 'Projekt przebudowy · ZMIANY 1–14 + taras drewniany';
+          : this.viewer.layerStates.solarPV
+            ? 'Projekt przebudowy · ZMIANY 1–14 + PV / BIPV 8,67 kWp'
+            : 'Projekt przebudowy · ZMIANY 1–14 + taras drewniany';
       } else if (era === '1955') {
         sub.textContent = 'Cyfrowy bliźniak · Projekt pierwotny 1955';
       } else {
@@ -697,6 +701,38 @@ export class UIManager {
     }
 
     this.renovationModal?.syncControls();
+  }
+
+  syncSolarPVUI() {
+    const pvOn = Boolean(this.viewer.layerStates.solarPV);
+    const cb = document.querySelector('input[data-layer="solarPV"]');
+    if (cb) cb.checked = pvOn;
+    const headerPv = document.getElementById('btn-header-pv');
+    const sidebarPv = document.getElementById('btn-sidebar-pv');
+    headerPv?.classList.toggle('active', pvOn);
+    sidebarPv?.classList.toggle('active', pvOn);
+    if (sidebarPv) {
+      sidebarPv.textContent = pvOn ? '☀️ PV / BIPV (8,7 kWp): WŁ.' : '☀️ Instalacja PV / BIPV (R5)';
+    }
+  }
+
+  toggleSolarPVUI(flyIfEnabling = false) {
+    const next = !this.viewer.layerStates.solarPV;
+    if (next && this.viewer.eraMode !== 'renovation') {
+      this.viewer._solarPVUserOverride = true;
+      this.viewer.layerStates.solarPV = true;
+      this.setEraModeUI('renovation');
+      if (flyIfEnabling) {
+        this.viewer.sectionManager.resetAll();
+        this.viewer.cameraManager.setPreset('solar-pv');
+      }
+      return;
+    }
+    this.viewer.setSolarPVEnabled(next);
+    this.syncRenovationUI();
+    if (next && flyIfEnabling) {
+      this.viewer.cameraManager.setPreset('solar-pv');
+    }
   }
 
   /**
@@ -748,8 +784,14 @@ export class UIManager {
     document.getElementById('btn-header-diff')?.addEventListener('click', () => {
       this.setRenovationDiffUI(!this.viewer.showRenovationDiff);
     });
+    document.getElementById('btn-header-pv')?.addEventListener('click', () => {
+      this.toggleSolarPVUI(true);
+    });
     document.getElementById('btn-sidebar-diff')?.addEventListener('click', () => {
       this.setRenovationDiffUI(!this.viewer.showRenovationDiff);
+    });
+    document.getElementById('btn-sidebar-pv')?.addEventListener('click', () => {
+      this.toggleSolarPVUI(false);
     });
     document.getElementById('btn-sidebar-pins')?.addEventListener('click', () => {
       if (this.viewer.eraMode !== 'renovation') {
@@ -976,7 +1018,12 @@ export class UIManager {
     checkboxes.forEach((cb) => {
       cb.addEventListener('change', (e) => {
         const layerKey = e.target.getAttribute('data-layer');
-        this.viewer.setLayerVisibility(layerKey, e.target.checked);
+        if (layerKey === 'solarPV') {
+          this.viewer.setSolarPVEnabled(e.target.checked);
+          this.syncRenovationUI();
+        } else {
+          this.viewer.setLayerVisibility(layerKey, e.target.checked);
+        }
       });
     });
 
@@ -1004,6 +1051,22 @@ export class UIManager {
           if (cutZ) cutZ.value = '-3.2';
           if (valZ) valZ.textContent = 'Z = -3.20 m';
           this.viewer.sectionManager.setClipZ(-3.2);
+        } else if (camKey === 'solar-pv') {
+          // Widok prezentacyjny instalacji PV/BIPV (Wariant R5): włącz Przebudowę + warstwę PV i wyłącz przekroje
+          this.viewer._solarPVUserOverride = true;
+          this.viewer.layerStates.solarPV = true;
+          if (this.viewer.eraMode !== 'renovation') {
+            this.setEraModeUI('renovation');
+          } else {
+            this.viewer.setSolarPVEnabled(true);
+            this.syncRenovationUI();
+          }
+          this.viewer.sectionManager.resetAll();
+          const cutY = document.getElementById('slider-cut-y');
+          const valY = document.getElementById('val-cut-y');
+          if (cutY) cutY.value = '11.5';
+          if (valY) valY.textContent = 'WYŁ.';
+          this.selectLevel(WHOLE_BUILDING.key, false);
         } else if (camKey && camKey.startsWith('interior-')) {
           // Architektoniczne ujęcie wnętrzarskie: przełącz na Przebudowę i WYŁĄCZ przekroje,
           // aby sufity i okna w 100% realistycznie rzuciły plamy światła słonecznego do środka!

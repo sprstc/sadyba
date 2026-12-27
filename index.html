@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./src/styles/main.css?v=20261227i" />
+  <link rel="stylesheet" href="./src/styles/main.css?v=20261227j" />
 
   <!-- Importmap dla Three.js r160 ES Modules (Zero-build pipeline) -->
   <script type="importmap">
@@ -152,6 +152,9 @@
       <button id="btn-header-diff" class="btn-secondary btn-diff-pill" type="button" title="Tryb Diff: wyburzenia na czerwono, nowe na zielono (skrót D)">
         🔴🟢 <span class="btn-label">Diff</span>
       </button>
+      <button id="btn-header-pv" class="btn-secondary btn-pv-pill" type="button" title="Instalacja PV / BIPV (Wariant R5 – 8,67 kWp: dach W, lukarny E/W, 2× pergola BIPV)">
+        ☀️ <span class="btn-label">PV 8,7 kWp</span>
+      </button>
     </div>
 
     <nav class="header-actions" aria-label="Akcje">
@@ -218,6 +221,7 @@
             <button id="btn-sidebar-diff" class="btn-mini" type="button" title="Podświetl wyburzenia na czerwono i nowe elementy na zielono (D)">🔴🟢 Tryb Diff</button>
             <button id="btn-sidebar-pins" class="btn-mini active" type="button" title="Pokaż klikalne znaczniki zmian Z1–Z14 w 3D">📍 Piny Z1–14</button>
           </div>
+          <button id="btn-sidebar-pv" class="btn-mini btn-block btn-pv-sidebar mt-6" type="button" title="Pokaż / ukryj warstwę instalacji PV / BIPV (Wariant R5: 8,67 kWp)">☀️ Instalacja PV / BIPV (R5)</button>
           <div class="mt-8">
             <span class="sub-control-label">Salon i Jadalnia (Parter)</span>
             <div class="segmented-control mt-4" role="group" aria-label="Układ salonu i jadalni">
@@ -272,6 +276,7 @@
         </div>
         <div class="section-body">
           <div class="layers-grid">
+            <label class="layer-toggle"><input type="checkbox" data-layer="solarPV" /><span class="toggle-box"></span><span class="toggle-name">☀️ Instalacja PV / BIPV (8,7 kWp)</span></label>
             <label class="layer-toggle"><input type="checkbox" data-layer="roofCover" checked /><span class="toggle-box"></span><span class="toggle-name">Pokrycie dachu</span></label>
             <label class="layer-toggle"><input type="checkbox" data-layer="roofTruss" checked /><span class="toggle-box"></span><span class="toggle-name">Więźba i komin</span></label>
             <label class="layer-toggle"><input type="checkbox" data-layer="atticWalls" checked /><span class="toggle-box"></span><span class="toggle-name">Poddasze</span></label>
@@ -409,6 +414,7 @@
       <button class="btn-cam active" data-cam="iso" type="button" title="Aksonometria ISO">📐 ISO</button>
       <button class="btn-cam" data-cam="east" type="button" title="Elewacja wschodnia – od ulicy">🏛️ Ulica</button>
       <button class="btn-cam" data-cam="west" type="button" title="Elewacja zachodnia – od ogrodu">🌿 Ogród</button>
+      <button class="btn-cam btn-cam-pv" data-cam="solar-pv" type="button" title="Widok instalacji PV / BIPV (Wariant R5: dach W, lukarny E/W, obie pergole BIPV)">☀️ PV / BIPV</button>
       <button class="btn-cam" data-cam="north" type="button" title="Elewacja północna – wejście">🚪 Wejście</button>
       <button class="btn-cam" data-cam="top" type="button" title="Rzut z góry">🗺️ Z góry</button>
       <button class="btn-cam" data-cam="section" type="button" title="Przekrój jak w operacie 1966">🔪 Przekrój</button>
@@ -467,6 +473,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./src/main.js?v=20261227i"></script>
+  <script type="module" src="./src/main.js?v=20261227j"></script>
 </body>
 </html>

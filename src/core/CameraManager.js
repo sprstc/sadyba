@@ -511,6 +511,10 @@ export class CameraManager {
         pos: new THREE.Vector3(-21.5, 5.8, -3.04),
         target: new THREE.Vector3(-2.0, 4.0, -3.04),
       },
+      'solar-pv': {
+        pos: new THREE.Vector3(-18.2, 9.8, -11.4),
+        target: new THREE.Vector3(-4.8, 5.6, -3.0),
+      },
       north: {
         pos: new THREE.Vector3(0.0, 4.8, -19.5),
         target: new THREE.Vector3(0.0, 4.0, -3.0),

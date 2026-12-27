@@ -7,20 +7,21 @@
 
 import * as THREE from 'three';
 import { Octree } from 'three/addons/math/Octree.js';
-import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js?v=20261227i';
-import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227i';
-import { MaterialsManager } from '../models/Materials.js?v=20261227i';
-import { FoundationBuilder } from '../models/FoundationBuilder.js?v=20261227i';
-import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js?v=20261227i';
-import { BuildingBuilder } from '../models/BuildingBuilder.js?v=20261227i';
-import { RoofTrussBuilder } from '../models/RoofTrussBuilder.js?v=20261227i';
-import { SurroundingsBuilder } from '../models/SurroundingsBuilder.js?v=20261227i';
-import { HumanAvatar } from './HumanAvatar.js?v=20261227i';
-import { DoorManager } from './DoorManager.js?v=20261227i';
-import { SectionManager } from './SectionManager.js?v=20261227i';
-import { CameraManager } from './CameraManager.js?v=20261227i';
-import { SunAndAtmosphere } from './SunAndAtmosphere.js?v=20261227i';
-import { batchStaticLayer } from './GeometryBatcher.js?v=20261227i';
+import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js?v=20261227j';
+import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227j';
+import { MaterialsManager } from '../models/Materials.js?v=20261227j';
+import { FoundationBuilder } from '../models/FoundationBuilder.js?v=20261227j';
+import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js?v=20261227j';
+import { BuildingBuilder } from '../models/BuildingBuilder.js?v=20261227j';
+import { RoofTrussBuilder } from '../models/RoofTrussBuilder.js?v=20261227j';
+import { SolarPVBuilder } from '../models/SolarPVBuilder.js?v=20261227j';
+import { SurroundingsBuilder } from '../models/SurroundingsBuilder.js?v=20261227j';
+import { HumanAvatar } from './HumanAvatar.js?v=20261227j';
+import { DoorManager } from './DoorManager.js?v=20261227j';
+import { SectionManager } from './SectionManager.js?v=20261227j';
+import { CameraManager } from './CameraManager.js?v=20261227j';
+import { SunAndAtmosphere } from './SunAndAtmosphere.js?v=20261227j';
+import { batchStaticLayer } from './GeometryBatcher.js?v=20261227j';
 
 export class Viewer {
   constructor(container, labelsContainer, callbacks = {}) {
@@ -133,6 +134,7 @@ export class Viewer {
     this.cameraManager.setDoorManager(this.doorManager);
 
     this.layerStates = {
+      solarPV: false,
       roofCover: true,
       roofTruss: true,
       atticWalls: true,
@@ -146,6 +148,7 @@ export class Viewer {
       surroundings: true,
       dimensions: false,
     };
+    this._solarPVUserOverride = null;
 
     this.layerMap = {};
     this.interactiveRooms = [];
@@ -339,6 +342,16 @@ export class Viewer {
     const { roofTrussGroup, roofCoverGroup } = roofBuilder.build(opts);
     root.add(roofTrussGroup, roofCoverGroup);
 
+    // Warstwa 3D instalacji PV / BIPV (Wariant R5 – tylko dla Segmentu B)
+    let solarPVGroup = null;
+    if (!opts.isSouthTwin) {
+      const solarBuilder = new SolarPVBuilder(this.materials);
+      solarPVGroup = solarBuilder.build(opts).solarGroup;
+      root.add(solarPVGroup);
+      // Scalaj każdą podgrupę osobno, aby zachować niezależny explodeLevel (dach vs I p. vs HS)!
+      solarPVGroup.children.forEach((sub) => batchStaticLayer(sub));
+    }
+
     // Optymalizacja wydajności WebGL: scalanie statycznych siatek per materiał i warstwa (-85–90% draw calls!)
     batchStaticLayer(basementGroup);
     batchStaticLayer(basementInteriorsGroup);
@@ -375,6 +388,7 @@ export class Viewer {
         vinesGroup,
         roofTrussGroup,
         roofCoverGroup,
+        solarPVGroup,
       },
       interactiveRooms,
     };
@@ -424,6 +438,7 @@ export class Viewer {
     const getA = (n) => (segA ? segA.getObjectByName(n) : null);
 
     this.layerMap = {
+      solarPV: [g.solarPVGroup],
       roofCover: [g.roofCoverGroup, getA('Layer_RoofCover')],
       roofTruss: [g.roofTrussGroup, getA('Layer_RoofTruss')],
       atticWalls: [g.atticWallsGroup, getA('Layer_AtticWalls')],
@@ -773,10 +788,28 @@ export class Viewer {
   setEraMode(era) {
     if (this.eraMode === era) return;
     this.eraMode = era;
+    // W trybie Przebudowa domyślnie pokazuj warstwę PV/BIPV (o ile użytkownik jej jawnie nie wyłączył),
+    // a w stanach historycznych 1955/1966 ukrywaj ją automatycznie
+    if (era === 'renovation') {
+      if (this._solarPVUserOverride !== false) {
+        this.layerStates.solarPV = true;
+      }
+    } else if (this._solarPVUserOverride !== true) {
+      this.layerStates.solarPV = false;
+    }
     this.buildHouseSegments(era !== '1955');
     if (this.callbacks.onEraChanged) {
       this.callbacks.onEraChanged(era);
     }
+  }
+
+  /**
+   * Jawnie włącza/wyłącza warstwę 3D instalacji PV / BIPV (Wariant R5).
+   */
+  setSolarPVEnabled(enabled) {
+    const next = Boolean(enabled);
+    this._solarPVUserOverride = next;
+    this.setLayerVisibility('solarPV', next);
   }
 
   /**
@@ -790,6 +823,9 @@ export class Viewer {
     this.showRenovationDiff = next;
     if (eraNeedsSwitch) {
       this.eraMode = 'renovation';
+      if (this._solarPVUserOverride !== false) {
+        this.layerStates.solarPV = true;
+      }
     }
     this.buildHouseSegments(this.eraMode !== '1955');
     if (this.callbacks.onEraChanged) {

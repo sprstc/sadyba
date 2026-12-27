@@ -2084,6 +2084,18 @@ kbd {
   box-shadow: 0 0 12px rgba(74, 222, 128, 0.22);
 }
 
+.btn-pv-pill.active,
+.btn-pv-sidebar.active {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.26), rgba(56, 189, 248, 0.20));
+  border-color: rgba(251, 191, 36, 0.78);
+  color: #fef3c7;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.24);
+}
+
+.btn-cam-pv {
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
 .reno-sidebar-tools {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2433,6 +2445,7 @@ kbd {
     font-size: 11px;
   }
   .btn-diff-pill .btn-label,
+  .btn-pv-pill .btn-label,
   .btn-reno-modal .btn-label {
     display: none;
   }
