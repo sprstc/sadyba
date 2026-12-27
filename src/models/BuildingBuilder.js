@@ -11,10 +11,11 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC, ROOF_SPEC } from '../data/houseSpec.js?v=20261227h';
-import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227h';
-import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227h';
-import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227h';
+import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC, ROOF_SPEC } from '../data/houseSpec.js?v=20261227i';
+import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227i';
+import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227i';
+import { computeFirstFloorRenovationLayout } from '../data/interiorFirstFloorPlanSpec.js?v=20261227i';
+import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227i';
 
 export class BuildingBuilder {
   constructor(materialsManager) {
@@ -720,13 +721,22 @@ export class BuildingBuilder {
       walkables.push(mesh);
     };
 
+    const f1Cad = isReno ? computeFirstFloorRenovationLayout() : null;
+
     if (isReno) {
-      // Posadzki I piętra wg docelowej koncepcji z e-maili (Sypialnia + przeszklona Garderoba U + Łazienka w gorsecikach + Pralnia + Pokój Dziecka 3+)
+      // Posadzki I piętra: matematycznie rozłączne prostokąty (zero Z-fightingu!) wg interiorFirstFloorPlanSpec.js
+      const b = f1Cad.bathroom;
+      const l = f1Cad.laundry;
+      const r = f1Cad.eastRoom;
       addFloorTile(-5.15, -1.03, -5.70, -0.38, this.mats.oakParquet); // Sypialnia Główna + przeszklona Garderoba U
-      addFloorTile(-1.03, 5.12, -5.70, -2.85, this.mats.oakParquet);  // Korytarz północny + Pokój Dziecka 3+
-      addFloorTile(0.02, 1.98, -2.85, -1.86, this.mats.oakParquet);   // Korytarz przy schodach
-      addFloorTile(1.03, 1.98, -1.86, -0.38, this._matNew(this.mats.gorsecikiTile)); // Zamknięta Pralnia (Pralka + suszarka)
-      addFloorTile(1.98, 5.12, -2.85, -0.38, this._matNew(this.mats.gorsecikiTile)); // Powiększona Łazienka (wanna + prysznic + WC)
+      addFloorTile(-1.03, r.wardrobeBackWallCenterX, -5.70, -2.85, this.mats.oakParquet); // Korytarz zachodni (1.54 m szer.)
+      addFloorTile(r.wardrobeBackWallCenterX, b.westWallCenterX, r.doorWallCenterZ, -2.85, this.mats.oakParquet); // Korytarz przed Pokojem Wsch. i Łazienką
+      addFloorTile(0.02, l.westWallCenterX, -2.85, l.northWallCenterZ, this.mats.oakParquet); // Spocznik przy schodach i pralni
+      addFloorTile(l.westWallCenterX, b.westWallCenterX, -2.85, l.northWallCenterZ, this.mats.oakParquet); // Korytarz między Pralnią a Łazienką
+      addFloorTile(r.wardrobeBackWallCenterX, b.westWallCenterX, -5.70, r.doorWallCenterZ, this.mats.oakParquet); // Wnęka szafy 192 i wejście Pokoju Wsch.
+      addFloorTile(b.westWallCenterX, 5.12, -5.70, b.northWallCenterZ, this.mats.oakParquet); // Pokój Wschodni (część główna)
+      addFloorTile(l.westWallCenterX, b.westWallCenterX, l.northWallCenterZ, -0.38, this._matNew(this.mats.gorsecikiTile)); // Pralnia 105×148 cm
+      addFloorTile(b.westWallCenterX, 5.12, b.northWallCenterZ, -0.38, this._matNew(this.mats.gorsecikiTile)); // Powiększona Łazienka 287×268 cm
     } else {
       addFloorTile(-5.15, -1.03, -5.70, -0.38, this.mats.oakParquet);
       addFloorTile(-1.03, 0.02, -5.70, -3.085, this.mats.oakParquet);
@@ -749,7 +759,10 @@ export class BuildingBuilder {
     }
 
     // Ściana zewnętrzna WSCHODNIA I piętra (od ulicy frontowej)
-    // UWAGA KONSERWATORSKA: Wszystkie okna frontowe od ulicy są wąskie jednoskrzydłowe (90×155 cm)!
+    // UWAGA KONSERWATORSKA: Wszystkie okna frontowe od ulicy są wąskie jednoskrzydłowe (90 cm w osi parteru);
+    // w trybie Przebudowy parapety skorygowane do hp 90 (y0 + 0.90 .. y0 + 2.40 m) wg CAD!
+    const f1WinYMin = isReno ? f1Cad.windows.yMin : y0 + 0.78;
+    const f1WinYMax = isReno ? f1Cad.windows.yMax : y0 + 2.33;
     this._buildWall(group, {
       axis: 'Z',
       fixedCoord: xFront - tExt * 0.5,
@@ -760,8 +773,8 @@ export class BuildingBuilder {
       yTop: y1,
       material: this.mats.facadePlaster,
       openings: [
-        { cMin: -4.53, cMax: -3.63, yMin: y0 + 0.78, yMax: y0 + 2.33, type: 'window1' },
-        { cMin: -1.95, cMax: -1.05, yMin: y0 + 0.78, yMax: y0 + 2.33, type: 'window1' },
+        { cMin: -4.53, cMax: -3.63, yMin: f1WinYMin, yMax: f1WinYMax, type: 'window1' },
+        { cMin: -1.95, cMax: -1.05, yMin: f1WinYMin, yMax: f1WinYMax, type: 'window1' },
       ],
     });
 
@@ -776,8 +789,8 @@ export class BuildingBuilder {
       yTop: y1,
       material: this.mats.facadePlaster,
       openings: [
-        { cMin: -3.95, cMax: -2.40, yMin: y0 + 0.78, yMax: y0 + 2.33, type: 'window2' },
-        { cMin: 2.35,  cMax: 3.85,  yMin: y0 + 0.78, yMax: y0 + 2.33, type: 'window2' },
+        { cMin: -3.95, cMax: -2.40, yMin: f1WinYMin, yMax: f1WinYMax, type: 'window2' },
+        { cMin: 2.35,  cMax: 3.85,  yMin: f1WinYMin, yMax: f1WinYMax, type: 'window2' },
       ],
     });
 
@@ -942,37 +955,18 @@ export class BuildingBuilder {
         group.add(pivot);
       }
 
-      // 3) Ściana wschodnia korytarza / zachodnia Pokoju Dziecka 3+ (X = +1.98 m, Z: -5.70..-2.85 m) z drzwiami 80×206
-      this._buildWall(group, {
-        axis: 'Z',
-        fixedCoord: 1.98,
-        thickness: tPart,
-        start: zNorth + tExt,
-        end: -2.85,
-        yBottom: y0,
-        yTop: y1,
-        material: partMat,
-        openings: [
-          {
-            cMin: -3.75,
-            cMax: -2.95,
-            yMin: y0,
-            yMax: y0 + 2.06,
-            type: 'hingedDoor',
-            id: 'f1-kids-door',
-            label: 'Drzwi Pokoju Dziecka',
-            openAngle: -1.42,
-            initialOpen: false,
-          },
-        ],
-      });
+      // 3–6) STREFA WSCHODNIA I PIĘTRA 1:1 WG CAD (interiorFirstFloorPlanSpec.js):
+      //      Łazienka 287×268 + Pralnia 105×148 + Pokój Wschodni 287×254 z wnęką szafy 192×60 cm!
+      const b = f1Cad.bathroom;
+      const l = f1Cad.laundry;
+      const r = f1Cad.eastRoom;
 
-      // 4) Ściana oddzielająca powiększoną Łazienkę od Pokoju Dziecka 3+ (Z = -2.85 m, X: +1.98..+5.12 m)
+      // 3) Ściana oddzielająca powiększoną Łazienkę od Pokoju Wschodniego (Z = -3.11 m, gr. 10 cm)
       this._buildWall(group, {
         axis: 'X',
-        fixedCoord: -2.85,
-        thickness: tPart,
-        start: 1.98,
+        fixedCoord: b.northWallCenterZ,
+        thickness: 0.10,
+        start: b.westOuterX,
         end: xFront - tExt,
         yBottom: y0,
         yTop: y1,
@@ -980,38 +974,77 @@ export class BuildingBuilder {
         openings: [],
       });
 
-      // 5) Ściana zachodnia powiększonej Łazienki (X = +1.98 m, Z: -2.85..-0.38 m) z drzwiami 80×206 z korytarza
+      // 4) Ściana zachodnia Łazienki (X = +2.19 m, gr. 12 cm, Z: -3.78..-0.38 m) + odcinek przy regale Pokoju Wsch.
+      //    Drzwi łazienki 80×206 (Z: -2.96..-2.16): zawias od północy (cMin -> local +X), otwierane +X do wnętrza łazienki!
       this._buildWall(group, {
         axis: 'Z',
-        fixedCoord: 1.98,
-        thickness: tPart,
-        start: -2.85,
+        fixedCoord: b.westWallCenterX,
+        thickness: 0.12,
+        start: r.doorWallCenterZ - 0.05,
         end: zSouth - tExt,
         yBottom: y0,
         yTop: y1,
         material: partMat,
         openings: [
           {
-            cMin: -2.72,
-            cMax: -1.92,
+            cMin: b.doorZMin,
+            cMax: b.doorZMax,
             yMin: y0,
             yMax: y0 + 2.06,
             type: 'hingedDoor',
             id: 'f1-bath-reno',
-            label: 'Drzwi Łazienki I piętra',
-            openAngle: -1.42,
+            label: 'Drzwi Łazienki I piętra (80×206)',
+            hingeAtPlusLocalX: true, // zawias od północy (-2.96 m), otwarcie +X wzdłuż ściany północnej łazienki!
+            openAngle: 1.45,
             initialOpen: false,
           },
         ],
       });
 
-      // 6) ZAMKNIĘTA PRALNIA / POMIESZCZENIE GOSPODARCZE (Pralka + suszarka + suszarka sufitowa, X: +1.03..+1.98, Z: -1.86..-0.38)
-      //    Ścianka zachodnia od klatki schodowej (X = +1.03) + przednia ścianka zamykająca (Z = -1.86) z drzwiami 80×206!
+      // 5) Pokój Wschodni: ścianka drzwiowa w osi E–W (Z = -3.73 m) z uskokiem na wnękę szafy 192×60 cm!
+      this._buildWall(group, {
+        axis: 'X',
+        fixedCoord: r.doorWallCenterZ,
+        thickness: 0.10,
+        start: r.wardrobeBackWallOuterX,
+        end: b.westOuterX,
+        yBottom: y0,
+        yTop: y1,
+        material: partMat,
+        openings: [
+          {
+            cMin: r.doorXMin,
+            cMax: r.doorXMax,
+            yMin: y0,
+            yMax: y0 + 2.06,
+            type: 'hingedDoor',
+            id: 'f1-kids-door',
+            label: 'Drzwi Pokoju Wschodniego (80×206)',
+            openAngle: 1.45, // zawias od zachodu (+1.32 m przy szafie), otwierane na północ (-Z) do pokoju!
+            initialOpen: false,
+          },
+        ],
+      });
+      // Ścianka tylna wnęki szafy 192 cm (X = +0.65 m, od strony korytarza; zostawia 1.54 m przejścia do Sypialni!)
       this._buildWall(group, {
         axis: 'Z',
-        fixedCoord: 1.03,
-        thickness: tPart,
-        start: -1.86,
+        fixedCoord: r.wardrobeBackWallCenterX,
+        thickness: 0.10,
+        start: zNorth + tExt,
+        end: r.doorWallOuterZ,
+        yBottom: y0,
+        yTop: y1,
+        material: partMat,
+        openings: [],
+      });
+
+      // 6) ZAMKNIĘTA PRALNIA (105 × 148 cm w świetle: X: +1.08..+2.13, Z: -1.86..-0.38 m)
+      //    Ścianka zachodnia przy schodach (X = +1.03 m) + ścianka północna (Z = -1.91 m) z drzwiami 80×206 na zewnątrz (-Z)!
+      this._buildWall(group, {
+        axis: 'Z',
+        fixedCoord: l.westWallCenterX,
+        thickness: 0.10,
+        start: l.northOuterZ,
         end: zSouth - tExt,
         yBottom: y0,
         yTop: y1,
@@ -1020,23 +1053,23 @@ export class BuildingBuilder {
       });
       this._buildWall(group, {
         axis: 'X',
-        fixedCoord: -1.86,
-        thickness: tPart,
-        start: 1.03,
-        end: 1.98,
+        fixedCoord: l.northWallCenterZ,
+        thickness: 0.10,
+        start: l.westOuterX,
+        end: b.westOuterX,
         yBottom: y0,
         yTop: y1,
         material: partMat,
         openings: [
           {
-            cMin: 1.11,
-            cMax: 1.91,
+            cMin: l.doorXMin,
+            cMax: l.doorXMax,
             yMin: y0,
             yMax: y0 + 2.06,
             type: 'hingedDoor',
             id: 'f1-laundry-door',
-            label: 'Drzwi Pralni / Gospodarczego',
-            openAngle: 1.45,
+            label: 'Drzwi Pralni (80×206)',
+            openAngle: 1.45, // zawias od zachodu (+1.18 m przy schodach), otwierane na zewnątrz (-Z) do korytarza!
             initialOpen: false,
           },
         ],
@@ -2762,14 +2795,16 @@ export class BuildingBuilder {
 
       const leafW = Math.max(0.45, w - jambT * 2 - 0.008);
       const leafH = h - 0.045;
+      const plusSide = Boolean(op.hingeAtPlusLocalX);
+      const dir = plusSide ? -1 : 1;
       const doorPivot = new THREE.Group();
-      doorPivot.position.set(-w * 0.5 + jambT + 0.004, -0.02, 0);
+      doorPivot.position.set(plusSide ? (w * 0.5 - jambT - 0.004) : (-w * 0.5 + jambT + 0.004), -0.02, 0);
 
       const leaf = new THREE.Mesh(
         new THREE.BoxGeometry(leafW, leafH, 0.042),
         this.mats.cashmereCabinet || this.mats.moldingWhite
       );
-      leaf.position.x = leafW * 0.5;
+      leaf.position.x = dir * leafW * 0.5;
       leaf.castShadow = true;
       leaf.receiveShadow = true;
 
@@ -2777,7 +2812,7 @@ export class BuildingBuilder {
         new THREE.BoxGeometry(0.12, 0.024, 0.105),
         this.mats.brushedBrass || this.mats.hsFrameDark
       );
-      handle.position.set(leafW - 0.09, -0.05, 0);
+      handle.position.set(dir * (leafW - 0.09), -0.05, 0);
 
       doorPivot.add(leaf, handle);
       markDoorPivot(doorPivot, {

@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, ROOF_SPEC } from '../data/houseSpec.js?v=20261227h';
+import { ELEVATIONS, ROOF_SPEC } from '../data/houseSpec.js?v=20261227i';
 
 export class RoofTrussBuilder {
   constructor(materials) {

@@ -7,9 +7,9 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS } from '../data/houseSpec.js?v=20261227h';
-import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227h';
-import { computeBasementRenovationLayout } from '../data/interiorBasementPlanSpec.js?v=20261227h';
+import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS } from '../data/houseSpec.js?v=20261227i';
+import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227i';
+import { computeBasementRenovationLayout } from '../data/interiorBasementPlanSpec.js?v=20261227i';
 
 export class FoundationBuilder {
   constructor(materialsManager) {

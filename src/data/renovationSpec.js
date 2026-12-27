@@ -264,9 +264,9 @@ export const RENOVATION_CHANGES = [
     floorKey: 'firstFloor',
     floorLabel: 'I Piętro (+1)',
     category: 'schody',
-    title: 'Przebudowa schodów na poddasze (4 zabiegi) + układ piętra',
+    title: 'Przebudowa schodów na poddasze + układ I piętra (1:1 wg CAD)',
     description:
-      'Przebudowa schodów strychowych na pełnowymiarowy układ 4-zabiegowy (identyczny z parterem) oraz nowa aranżacja ścianek działowych I piętra: powiększona łazienka z wanną bez osobnego WC i nowy podział sypialni (okna frontowe od ulicy bez zmian – konserwator).',
+      'Przebudowa schodów na 4 zabiegi oraz nowy układ strefy wschodniej I piętra: powiększona łazienka 287×268 cm (wanna 80×170, prysznic walk-in 80×90, WC + osobny bidet, słupek 44×70, umywalka 40×78), pralnia 105×148 cm oraz Pokój Wschodni z wnęką szafy 192×60 cm, biurkiem 120, regałem 120 i łóżkiem 200×100.',
     note: 'Wygodne wejście na zaadaptowane poddasze użytkowe',
     clipY: 6.1,
     pinPos: { x: -0.05, y: 5.75, z: -1.45 },

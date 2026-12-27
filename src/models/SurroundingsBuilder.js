@@ -6,9 +6,10 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, PLOT_SPEC, BUILDING_DIMS } from '../data/houseSpec.js?v=20261227h';
-import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227h';
-import { computeBasementRenovationLayout } from '../data/interiorBasementPlanSpec.js?v=20261227h';
+import { ELEVATIONS, PLOT_SPEC, BUILDING_DIMS } from '../data/houseSpec.js?v=20261227i';
+import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227i';
+import { computeBasementRenovationLayout } from '../data/interiorBasementPlanSpec.js?v=20261227i';
+import { computeFirstFloorRenovationLayout } from '../data/interiorFirstFloorPlanSpec.js?v=20261227i';
 
 export class SurroundingsBuilder {
   constructor(materials) {
@@ -735,6 +736,18 @@ export class SurroundingsBuilder {
       }
       const cadBsm = computeBasementRenovationLayout(options.basementDropM ?? 0.40);
       for (const dim of cadBsm.dimensions3D) {
+        addDimensionLine(
+          new THREE.Vector3(...dim.p1),
+          new THREE.Vector3(...dim.p2),
+          dim.label,
+          'dim',
+          cadInteriorLineMat,
+          0.08,
+          true
+        );
+      }
+      const cadF1 = computeFirstFloorRenovationLayout();
+      for (const dim of cadF1.dimensions3D) {
         addDimensionLine(
           new THREE.Vector3(...dim.p1),
           new THREE.Vector3(...dim.p2),

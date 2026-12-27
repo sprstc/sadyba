@@ -16,7 +16,7 @@
  * ============================================================================
  */
 
-import { BUILDING_DIMS, ELEVATIONS, WALL_THICKNESS } from './houseSpec.js?v=20261227h';
+import { BUILDING_DIMS, ELEVATIONS, WALL_THICKNESS } from './houseSpec.js?v=20261227i';
 
 /**
  * Bezpośrednie wymiary CAD w metrach przepisane 1:1 z rzutu piwnicy projektantki:

@@ -19,8 +19,9 @@
  */
 
 import * as THREE from 'three';
-import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227h';
-import { computeBasementRenovationLayout } from '../data/interiorBasementPlanSpec.js?v=20261227h';
+import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227i';
+import { computeBasementRenovationLayout } from '../data/interiorBasementPlanSpec.js?v=20261227i';
+import { computeFirstFloorRenovationLayout } from '../data/interiorFirstFloorPlanSpec.js?v=20261227i';
 
 export class InteriorDesignBuilder {
   constructor(materialsManager) {
@@ -523,85 +524,116 @@ export class InteriorDesignBuilder {
     furn.add(pouf);
 
     // ------------------------------------------------------------------------
-    // C. POWIĘKSZONA ŁAZIENKA I PIĘTRA (wanna + prysznic walk-in + umywalka + WC/bidetka)
+    // C. POWIĘKSZONA ŁAZIENKA I PIĘTRA (1:1 WG CAD: 287 × 268 cm!)
+    //    Wanna 80×170 + ścianka 8 + prysznic walk-in 80×90 | WC + osobny Bidet (płd.) | Słupek 44×70 + Umywalka 40×78 (zach.)
     // ------------------------------------------------------------------------
-    // Wanna wolnostojąca/zabudowana przy ścianie wschodniej (północna część łazienki przy oknie!)
-    this._addBox(furn, 0.78, 0.56, 1.48, 4.68, y0 + 0.32, -1.16, this.mats.vaillantWhite, true, true);
-    // Niska ścianka oddzielająca wannę od prysznica + brodzik i szyba walk-in!
-    this._addBox(furn, 0.82, 1.15, 0.08, 4.66, y0 + 0.61, -1.94, this.mats.moldingWhite, true);
-    this._addBox(furn, 0.86, 0.05, 0.86, 4.64, y0 + 0.065, -2.42, this.mats.stoneCounter, false); // brodzik walk-in
-    const showerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.10, 0.86), this.mats.loftGlass);
-    showerGlass.position.set(4.18, y0 + 1.09, -2.42);
+    const f1 = computeFirstFloorRenovationLayout();
+    const b = f1.bathroom;
+    const l = f1.laundry;
+    const r = f1.eastRoom;
+
+    // 1. Wanna zabudowana 80 × 170 cm przy ścianie wschodniej (pod oknem IST hp 90, bateria od południa!)
+    this._addBox(furn, b.bathtub.sx, 0.56, b.bathtub.sz, b.bathtub.cx, y0 + 0.32, b.bathtub.cz, this.mats.vaillantWhite, true, true);
+    this._addBox(furn, b.bathtub.sx - 0.14, 0.06, b.bathtub.sz - 0.18, b.bathtub.cx, y0 + 0.59, b.bathtub.cz, this.mats.stoneCounter, false);
+    this._addBox(furn, 0.16, 0.12, 0.10, b.bathtub.cx, y0 + 0.68, b.bathtub.zMax - 0.08, this.mats.brushedBrass, false); // bateria wannowa (płd.)
+
+    // 2. Niska ścianka oddzielająca wannę od prysznica (8 cm!) + prysznic walk-in 80 × 90 cm z szybą i deszczownicą
+    this._addBox(furn, b.dwarfWall.sx, 1.18, b.dwarfWall.sz, b.dwarfWall.cx, y0 + 0.63, b.dwarfWall.cz, this.mats.moldingWhite, true, true);
+    this._addBox(furn, b.shower.sx, 0.04, b.shower.sz, b.shower.cx, y0 + 0.06, b.shower.cz, this.mats.stoneCounter, false);
+    const showerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.12, b.shower.sz), this.mats.loftGlass);
+    showerGlass.position.set(b.shower.xMin + 0.01, y0 + 1.10, b.shower.cz);
     showerGlass.userData.isGlassPane = true;
     furn.add(showerGlass);
-    // Deszczownica mosiężna
-    this._addBox(furn, 0.24, 0.02, 0.24, 4.68, y0 + 2.15, -2.42, this.mats.brushedBrass, false);
+    this._addBox(furn, 0.24, 0.02, 0.24, b.shower.cx, y0 + 2.18, b.shower.cz, this.mats.brushedBrass, false); // deszczownica
 
-    // Szeroka szafka z umywalką i lustrem podświetlanym na ścianie południowej
-    this._addBox(furn, 1.45, 0.78, 0.48, 3.35, y0 + 0.43, -0.65, this.mats.darkWalnut, true, true);
-    this._addBox(furn, 1.48, 0.035, 0.50, 3.35, y0 + 0.835, -0.65, this.mats.stoneCounter, true);
-    this._addBox(furn, 0.60, 0.12, 0.38, 3.35, y0 + 0.91, -0.65, this.mats.vaillantWhite, true); // umywalka nablatowa
-    this._addBox(furn, 1.38, 0.92, 0.025, 3.35, y0 + 1.56, -0.41, this.mats.mirrorGlass, false);
-    this._addBox(furn, 1.42, 0.02, 0.02, 3.35, y0 + 2.04, -0.42, this.mats.ledWarmGlow, false);
+    // 3. Ściana POŁUDNIOWA (strefa 167 cm): stelaż podtynkowy + podwieszane WC + osobny BIDET!
+    this._addBox(furn, b.wcFrame.sx, 1.16, b.wcFrame.sz, b.wcFrame.cx, y0 + 0.62, b.wcFrame.cz, this.mats.moldingWhite, true, true);
+    this._addBox(furn, b.wcFrame.sx, 0.03, b.wcFrame.sz + 0.02, b.wcFrame.cx, y0 + 1.215, b.wcFrame.cz, this.mats.stoneCounter, false);
+    this._addBox(furn, b.toilet.sx, 0.36, b.toilet.sz, b.toilet.cx, y0 + 0.28, b.toilet.cz, this.mats.vaillantWhite, true, true); // miska WC
+    this._addBox(furn, b.bidet.sx, 0.34, b.bidet.sz, b.bidet.cx, y0 + 0.27, b.bidet.cz, this.mats.vaillantWhite, true, true);   // osobny bidet!
+    this._addBox(furn, 0.04, 0.14, 0.06, b.bidet.cx, y0 + 0.49, b.bidet.zMax - 0.06, this.mats.brushedBrass, false); // bateria bidetu
 
-    // Podwieszane WC + bidetka na ścianie zachodniej łazienki (obok drzwi) + wysoka szafka do przechowywania
-    this._addBox(furn, 0.52, 0.42, 0.38, 2.38, y0 + 0.25, -1.32, this.mats.vaillantWhite, true, true);
-    this._addBox(furn, 0.16, 2.40, 0.75, 2.08, y0 + 1.24, -1.32, this.mats.cashmereCabinet, true); // zabudowa stelaża + szafka górna!
-    // Bidetka (mosiężna słuchaweczka obok WC)
-    this._addBox(furn, 0.04, 0.14, 0.04, 2.18, y0 + 0.65, -0.96, this.mats.brushedBrass, false);
+    // 4. Ściana ZACHODNIA: wysoki słupek 44 × 70 cm w narożniku SW + szafka z umywalką 40 × 78 cm i podświetlanym lustrem!
+    this._addBox(furn, b.tallCabinet.sx, 2.40, b.tallCabinet.sz, b.tallCabinet.cx, y0 + 1.24, b.tallCabinet.cz, this.mats.cashmereCabinet, true, true);
+    this._addBox(furn, 0.02, 0.56, 0.018, b.tallCabinet.xMax + 0.01, y0 + 1.18, b.tallCabinet.zMin + 0.12, this.mats.brushedBrass, false);
+
+    this._addBox(furn, b.vanity.sx, 0.78, b.vanity.sz, b.vanity.cx, y0 + 0.43, b.vanity.cz, this.mats.darkWalnut, true, true);
+    this._addBox(furn, b.vanity.sx + 0.02, 0.035, b.vanity.sz + 0.02, b.vanity.cx + 0.01, y0 + 0.835, b.vanity.cz, this.mats.stoneCounter, true);
+    this._addBox(furn, 0.32, 0.12, 0.56, b.vanity.cx + 0.02, y0 + 0.91, b.vanity.cz, this.mats.vaillantWhite, true); // umywalka nablatowa
+    this._addBox(furn, 0.10, 0.16, 0.04, b.vanity.xMin + 0.06, y0 + 0.98, b.vanity.cz, this.mats.brushedBrass, false); // bateria ścienna/nablatowa
+    this._addBox(furn, 0.025, 0.95, b.vanity.sz - 0.04, b.vanity.xMin + 0.02, y0 + 1.58, b.vanity.cz, this.mats.mirrorGlass, false);
+    this._addBox(furn, 0.02, 0.02, b.vanity.sz, b.vanity.xMin + 0.03, y0 + 2.08, b.vanity.cz, this.mats.ledWarmGlow, false);
 
     // ------------------------------------------------------------------------
-    // D. ZAMKNIĘTA PRALNIA / POMIESZCZENIE GOSPODARCZE (Z -1.86..-0.38, X +1.03..+1.98)
+    // D. ZAMKNIĘTA PRALNIA (1:1 WG CAD: 105 × 148 cm, SŁUPEK PRALKA + SUSZARKA W NAROŻNIKU SW!)
     // ------------------------------------------------------------------------
-    this._addBox(furn, 0.62, 0.84, 0.62, 1.50, y0 + 0.46, -0.74, this.mats.vaillantWhite, true, true); // pralka
+    const wd = l.washerDryer;
+    this._addBox(furn, wd.sx, 0.84, wd.sz, wd.cx, y0 + 0.46, wd.cz, this.mats.vaillantWhite, true, true); // pralka
     const drum1 = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.04, 16), this.mats.hsFrameDark);
     drum1.rotation.x = Math.PI * 0.5;
-    drum1.position.set(1.50, y0 + 0.48, -1.06);
-    this._addBox(furn, 0.62, 0.84, 0.62, 1.50, y0 + 1.32, -0.74, this.mats.vaillantWhite, true, true); // oddzielna suszarka w słupku!
+    drum1.position.set(wd.cx, y0 + 0.48, wd.zMin - 0.02);
+    this._addBox(furn, wd.sx, 0.84, wd.sz, wd.cx, y0 + 1.32, wd.cz, this.mats.vaillantWhite, true, true); // suszarka w słupku!
     const drum2 = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.04, 16), this.mats.hsFrameDark);
     drum2.rotation.x = Math.PI * 0.5;
-    drum2.position.set(1.50, y0 + 1.34, -1.06);
-    this._addBox(furn, 0.62, 0.58, 0.62, 1.50, y0 + 2.05, -0.74, this.mats.cashmereCabinet, true); // szafka na pościel/ręczniki/detergenty
-    // Sufitowa suszarka podwieszana na linkach (zamiast stojących "druciaków"!)
+    drum2.position.set(wd.cx, y0 + 1.34, wd.zMin - 0.02);
+    this._addBox(furn, wd.sx, 0.58, wd.sz, wd.cx, y0 + 2.05, wd.cz, this.mats.cashmereCabinet, true); // szafka górna
+    // Sufitowa suszarka podwieszana na linkach + baza robota sprzątającego po wschodniej stronie pralni
     for (const dz of [-1.24, -1.36, -1.48, -1.60]) {
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.72, 6), this.mats.brushedBrass);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.82, 6), this.mats.brushedBrass);
       rod.rotation.z = Math.PI * 0.5;
-      rod.position.set(1.50, yCeil - 0.34, dz);
+      rod.position.set(l.interior.cx, yCeil - 0.34, dz);
       furn.add(rod);
     }
-    // Baza robota sprzątającego (odkurzacz jeżdżący) + regał gospodarczy na ścianie wschodniej pralni
     const robo = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 16), this.mats.hsFrameDark);
-    robo.position.set(1.28, y0 + 0.08, -1.42);
-    this._addBox(furn, 0.16, 1.65, 0.46, 1.84, y0 + 1.25, -1.42, this.mats.cashmereCabinet, true);
+    robo.position.set(l.interior.xMax - 0.22, y0 + 0.08, -1.42);
+    this._addBox(furn, 0.20, 1.65, 0.52, l.interior.xMax - 0.11, y0 + 1.25, -0.78, this.mats.cashmereCabinet, true);
     furn.add(drum1, drum2, robo);
 
     // ------------------------------------------------------------------------
-    // E. POKÓJ DZIECKA 3+ (WSCHÓD-PÓŁNOC: X +1.95..+5.12, Z -5.70..-2.88)
+    // E. POKÓJ WSCHODNI / DZIECKA 3+ (1:1 WG CAD: 47 + 120 BIURKO + 120 REGAŁ NA PŁD.,
+    //    ŁÓŻKO 200 × 100 W NAROŻNIKU NE, SZAFKA NOCNA, SZAFA WNĘKOWA 192 × 60 NA ZACHODZIE!)
     // ------------------------------------------------------------------------
-    // Neutralna baza beżowo-dębowa (bez tapet i pstrokacizny!)
     this._addLinenCurtains(furn, 'X', -5.58, 2.35, 3.85, y0, yCeil);
 
-    // Biurko 120 cm pod oknem północnym hp 90 + ergonomiczne krzesło
-    this._addBox(furn, 1.20, 0.045, 0.62, 3.12, y0 + 0.76, -5.32, this.mats.darkWalnut, true, true);
-    for (const dx of [-0.55, 0.55]) {
-      this._addBox(furn, 0.04, 0.72, 0.56, 3.12 + dx, y0 + 0.39, -5.32, this.mats.cashmereCabinet, true);
+    // 1. Biurko 120 × 65 cm na ścianie POŁUDNIOWEJ (47 cm od okna wschodniego!) + fotel obrotowy
+    const dk = r.desk;
+    this._addBox(furn, dk.sx, 0.045, dk.sz, dk.cx, y0 + 0.76, dk.cz, this.mats.darkWalnut, true, true);
+    for (const dx of [-dk.sx * 0.45, dk.sx * 0.45]) {
+      this._addBox(furn, 0.04, 0.72, dk.sz - 0.06, dk.cx + dx, y0 + 0.39, dk.cz, this.mats.cashmereCabinet, true);
     }
-    this._addDiningChair(furn, 3.12, y0, -4.75, Math.PI);
+    this._addDiningChair(furn, dk.cx, y0, dk.zMin - 0.24, Math.PI);
 
-    // Regał na książki i zabawki (120 cm) na wschód od biurka
-    this._addBox(furn, 1.18, 1.85, 0.36, 4.42, y0 + 0.96, -5.45, this.mats.cashmereCabinet, true, true);
+    // 2. Regał na książki i zabawki 120 × 38 cm na ścianie POŁUDNIOWEJ (na zachód od biurka aż do X = +2.25!)
+    const sh = r.bookshelf;
+    this._addBox(furn, sh.sx, 1.95, sh.sz, sh.cx, y0 + 1.01, sh.cz, this.mats.cashmereCabinet, true, true);
     for (let s = 0; s < 4; s++) {
-      this._addBox(furn, 0.92, 0.22, 0.24, 4.42, y0 + 0.38 + s * 0.40, -5.42, s % 2 ? this.mats.oliveAccent : this.mats.darkWalnut, false);
+      this._addBox(furn, sh.sx - 0.14, 0.22, sh.sz - 0.10, sh.cx, y0 + 0.38 + s * 0.42, sh.cz - 0.03, s % 2 ? this.mats.oliveAccent : this.mats.darkWalnut, false);
     }
 
-    // Łóżko 110×200 przy ścianie wschodniej + szafka nocna (47 cm)
-    this._addBox(furn, 2.02, 0.34, 1.12, 4.02, y0 + 0.21, -3.55, this.mats.boucleBeige, true, true);
-    this._addBox(furn, 1.92, 0.16, 1.02, 4.02, y0 + 0.44, -3.55, this.mats.moldingWhite, true);
-    this._addBox(furn, 0.46, 0.46, 0.42, 4.78, y0 + 0.27, -4.42, this.mats.darkWalnut, true);
-    this._addContactShadow(furn, 4.02, y0, -3.55, 2.20, 1.32);
+    // 3. Łóżko 200 × 100 cm w narożniku NE (pod oknem północnym hp 90, wezgłowie przy ścianie wschodniej!)
+    const bd = r.bed;
+    this._addBox(furn, bd.sx, 0.34, bd.sz, bd.cx, y0 + 0.21, bd.cz, this.mats.boucleBeige, true, true);
+    this._addBox(furn, 0.10, 0.92, bd.sz, bd.xMax - 0.05, y0 + 0.50, bd.cz, this.mats.boucleBeige, true); // zagłówek wschodni
+    this._addBox(furn, bd.sx - 0.12, 0.16, bd.sz - 0.08, bd.cx - 0.04, y0 + 0.44, bd.cz, this.mats.moldingWhite, true);
+    this._addBox(furn, 0.44, 0.14, 0.68, bd.xMax - 0.32, y0 + 0.56, bd.cz, this.mats.oliveAccent, true); // poduszka
+    this._addContactShadow(furn, bd.cx, y0, bd.cz, bd.sx + 0.15, bd.sz + 0.15);
 
-    // Pełna zabudowa szaf wnękowych na zachodniej ścianie pokoju (szer. 192 cm)
-    this._addBox(furn, 0.58, 2.46, 1.92, 2.30, y0 + 1.27, -4.55, this.mats.cashmereCabinet, true, true);
+    // Szafka nocna 42 × 42 cm przy ścianie wschodniej (na południe od łóżka)
+    const ns = r.nightstand;
+    this._addBox(furn, ns.sx, 0.46, ns.sz, ns.cx, y0 + 0.27, ns.cz, this.mats.darkWalnut, true, true);
+    const nsLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.16, 10), this.mats.ledWarmGlow);
+    nsLamp.position.set(ns.cx, y0 + 0.58, ns.cz);
+    furn.add(nsLamp);
+
+    // 4. Pełna szafa wnękowa 192 × 60 cm cofnięta w zachodnią wnękę pokoju (X: +0.70..+1.30, Z: -5.70..-3.78!)
+    const wr = r.wardrobe;
+    this._addBox(furn, wr.sx, 2.48, wr.sz, wr.cx, y0 + 1.28, wr.cz, this.mats.cashmereCabinet, true, true);
+    for (const frac of [0.25, 0.50, 0.75]) {
+      this._addBox(furn, 0.014, 2.42, 0.014, wr.xMax + 0.006, y0 + 1.28, wr.zMin + wr.sz * frac, this.mats.darkWalnut, false);
+    }
+    for (const frac of [0.46, 0.54]) {
+      this._addBox(furn, 0.02, 0.56, 0.018, wr.xMax + 0.016, y0 + 1.22, wr.zMin + wr.sz * frac, this.mats.brushedBrass, false);
+    }
 
     // Zestaw wypoczynkowy na tarasie I piętra
     if (options.includeVeranda1966) {
