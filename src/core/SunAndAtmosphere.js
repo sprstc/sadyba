@@ -16,7 +16,7 @@
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { ELEVATIONS } from '../data/houseSpec.js';
+import { ELEVATIONS } from '../data/houseSpec.js?v=20261227d';
 
 const LAT_RAD = THREE.MathUtils.degToRad(52.23);
 
@@ -250,13 +250,17 @@ export class SunAndAtmosphere {
     const windowSources = [
       // Parter: panoramiczne okno HS 432×240 od zachodu (-X)
       { pos: new THREE.Vector3(-8.02, ELEVATIONS.GROUND_FLOOR + 1.35, -3.04), width: 3.8, length: 4.8, outward: new THREE.Vector3(-1, 0, 0), floor: 'groundFloor' },
-      // Parter: okna wschodnie kuchni (+X)
-      { pos: new THREE.Vector3(5.15, ELEVATIONS.GROUND_FLOOR + 1.65, -4.08), width: 1.4, length: 3.6, outward: new THREE.Vector3(1, 0, 0), floor: 'groundFloor' },
+      // Parter: wąskie okna wschodnie kuchni (+X)
+      { pos: new THREE.Vector3(5.15, ELEVATIONS.GROUND_FLOOR + 1.65, -4.08), width: 0.85, length: 3.4, outward: new THREE.Vector3(1, 0, 0), floor: 'groundFloor' },
       { pos: new THREE.Vector3(5.15, ELEVATIONS.GROUND_FLOOR + 1.65, -1.50), width: 0.85, length: 3.2, outward: new THREE.Vector3(1, 0, 0), floor: 'groundFloor' },
       // I Piętro: portfenetr tarasowy Sypialni Głównej od zachodu (-X)
       { pos: new THREE.Vector3(-5.18, ELEVATIONS.FIRST_FLOOR + 1.25, -2.65), width: 1.45, length: 3.8, outward: new THREE.Vector3(-1, 0, 0), floor: 'firstFloor' },
-      // I Piętro: okno wschodnie łazienki i pokoju dziecka (+X)
-      { pos: new THREE.Vector3(5.15, ELEVATIONS.FIRST_FLOOR + 1.55, -4.08), width: 1.4, length: 3.4, outward: new THREE.Vector3(1, 0, 0), floor: 'firstFloor' },
+      // I Piętro: wąskie okno wschodnie pokoju dziecka (+X)
+      { pos: new THREE.Vector3(5.15, ELEVATIONS.FIRST_FLOOR + 1.55, -4.08), width: 0.85, length: 3.2, outward: new THREE.Vector3(1, 0, 0), floor: 'firstFloor' },
+      // Poddasze (Strych / ZMIANA 14): 3 lukarny pulpitowe (Wschodnia, Zachodnia, Północna)
+      { pos: new THREE.Vector3(4.90, ELEVATIONS.ATTIC_FLOOR + 1.15, -2.75), width: 0.82, length: 3.6, outward: new THREE.Vector3(1, 0, 0), floor: 'atticWalls' },
+      { pos: new THREE.Vector3(-4.90, ELEVATIONS.ATTIC_FLOOR + 1.15, -2.75), width: 0.82, length: 3.6, outward: new THREE.Vector3(-1, 0, 0), floor: 'atticWalls' },
+      { pos: new THREE.Vector3(0.50, ELEVATIONS.ATTIC_FLOOR + 1.22, -5.45), width: 0.82, length: 3.2, outward: new THREE.Vector3(0, 0, -1), floor: 'atticWalls' },
     ];
 
     for (const src of windowSources) {
@@ -491,6 +495,11 @@ export class SunAndAtmosphere {
         cur = cur.parent;
       }
       if (isCeilingLayer) {
+        // Szyby lukarn i świetlików NIGDY nie mogą rzucać nieprzezroczystego cienia — światło musi przez nie wpadać!
+        if (obj.userData && obj.userData.isGlassPane) {
+          obj.castShadow = false;
+          return;
+        }
         obj.castShadow = true;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of mats) {

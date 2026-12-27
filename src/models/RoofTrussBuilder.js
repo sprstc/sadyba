@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, ROOF_SPEC } from '../data/houseSpec.js?v=20261227c';
+import { ELEVATIONS, ROOF_SPEC } from '../data/houseSpec.js?v=20261227d';
 
 export class RoofTrussBuilder {
   constructor(materials) {
@@ -214,8 +214,8 @@ export class RoofTrussBuilder {
     );
     roofTrussGroup.add(hipNE, hipNW);
 
-    // Kulawki na połaciach bocznych (Z < zRidgeNorth)
-    for (const zJack of [-1.85, -2.75, -3.65, -4.55, -5.45]) {
+    // Kulawki na połaciach bocznych (Z < zRidgeNorth) – z wymianem wokół lukarny (Z: -3.32..-2.18)
+    for (const zJack of [-1.75, -2.18, -3.32, -4.40, -5.40]) {
       const t = (zJack - zRidgeNorth) / (zNorthEaves - zRidgeNorth);
       const xHip = t * (xEaves - 0.10);
       const yHip = yRidge - 0.08 - t * (yRidge - 0.08 - yEaves);
@@ -257,14 +257,14 @@ export class RoofTrussBuilder {
     roofTrussGroup.add(chimneyGroup);
 
     // =========================================================================
-    // 5. POKRYCIE DACHU KOPERTOWEGO, RYNNY, WYDŁUŻONE LUKARNY I DETALE POŁACIOWE
+    // 5. POKRYCIE DACHU KOPERTOWEGO (Z WYCIĘCIAMI POD LUKARNY!), RYNNY I LUKARNY
     // =========================================================================
     this.buildRoofCoverPlanes(roofCoverGroup, xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, isSouthTwin);
-    this.buildElongatedDormers(roofCoverGroup, yEaves, yRidge, xEaves, zNorthEaves, zRidgeNorth, isSouthTwin);
+    this.buildElongatedDormers(roofCoverGroup, yEaves, yRidge, xEaves, zNorthEaves, zRidgeNorth, isSouthTwin, isReno, showDiff);
     this.buildRoofAccessories(roofCoverGroup, roofY, slopeEW, slopeN, yEaves, yRidge, xEaves, zNorthEaves, zRidgeNorth, isSouthTwin);
 
     // =========================================================================
-    // 6. ZMIANA 14: DOCIEPLENIE PODDASZA 30 CM WEŁNY/PIANY + ZABUDOWA GK NA STELAŻU
+    // 6. ZMIANA 14: DOCIEPLENIE PODDASZA 30 CM WEŁNY/PIANY + ZABUDOWA GK (Z OTWORAMI LUKARN!)
     // =========================================================================
     if (isReno) {
       this._buildAtticInsulationAndGK(roofTrussGroup, xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, showDiff);
@@ -277,8 +277,132 @@ export class RoofTrussBuilder {
   }
 
   /**
+   * Tworzy prawoskrętny układ odniesienia (axisU, axisV, normalOut; det = +1)
+   * oraz płytę połaci dachowej / warstwy izolacji z prawdziwymi wycięciami (otworami) na lukarny i świetliki.
+   */
+  _createSlopedSlabWithHoles({
+    origin,
+    axisU,
+    normalOut,
+    outerPoly2D,
+    holes2D = [],
+    insetStart = 0,
+    thickness = 0.09,
+    uvScaleU = 1,
+    uvScaleV = 1,
+    material,
+    name,
+    castShadow = true,
+    receiveShadow = true,
+    isCollider = false,
+  }) {
+    const axisV = new THREE.Vector3().crossVectors(normalOut, axisU).normalize();
+
+    const shape = new THREE.Shape();
+    shape.moveTo(outerPoly2D[0][0], outerPoly2D[0][1]);
+    for (let i = 1; i < outerPoly2D.length; i++) {
+      shape.lineTo(outerPoly2D[i][0], outerPoly2D[i][1]);
+    }
+    shape.closePath();
+
+    for (const h of holes2D) {
+      if (h.uMax - h.uMin <= 0.05 || h.vMax - h.vMin <= 0.05) continue;
+      const hole = new THREE.Path();
+      hole.moveTo(h.uMin, h.vMin);
+      hole.lineTo(h.uMax, h.vMin);
+      hole.lineTo(h.uMax, h.vMax);
+      hole.lineTo(h.uMin, h.vMax);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+
+    const geom = new THREE.ExtrudeGeometry(shape, {
+      depth: thickness,
+      bevelEnabled: false,
+    });
+
+    // Przeskalowanie UV tak, aby dachówka karpiówka zachowała naturalne proporcje
+    if (geom.attributes.uv) {
+      const uv = geom.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) * uvScaleU, uv.getY(i) * uvScaleV);
+      }
+      uv.needsUpdate = true;
+    }
+
+    const posOrigin = origin.clone().addScaledVector(normalOut, insetStart);
+    const basisMat = new THREE.Matrix4().makeBasis(axisU, axisV, normalOut);
+    basisMat.setPosition(posOrigin);
+    geom.applyMatrix4(basisMat);
+    geom.computeVertexNormals();
+
+    const mesh = new THREE.Mesh(geom, material);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    mesh.name = name;
+    if (isCollider) mesh.userData.isWallCollider = true;
+    return mesh;
+  }
+
+  /**
+   * Wyznacza prostokątny otwór (hole2D w lokalnym układzie (u, v) połaci) dla lukarny na zadanej głębokości przesunięcia `inset`.
+   * Uwzględnia przesunięcie normalne warstwy (inset < 0 oznacza przesunięcie do wnętrza strychu),
+   * utrzymując krawędzie otworu ściśle w pionowym świetle lukarny i całkowicie wewnątrz wielokąta połaci.
+   */
+  _getDormerHole2D(side, xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, inset = 0, uSlabMax = Infinity) {
+    const hRoof = yRidge - yEaves;
+    const runN = zRidgeNorth - zNorthEaves;
+    const slopeEW = hRoof / xEaves;
+    const slopeN = hRoof / runN;
+    const hypEW = Math.hypot(xEaves, hRoof);
+    const hypN = Math.hypot(runN, hRoof);
+    const cosEW = xEaves / hypEW;
+    const sinEW = hRoof / hypEW;
+    const cosN = runN / hypN;
+    const sinN = hRoof / hypN;
+
+    const d = ROOF_SPEC.dormers.find((item) => item.side === side);
+    if (!d) return null;
+
+    const cheekT = 0.11;
+    const halfClearW = d.width * 0.5 - cheekT; // 0.46 m (światło wewnętrzne między policzkami)
+    const wallT = 0.10;
+
+    if (side === 'east' || side === 'west') {
+      const dBack = d.frontHeight / (slopeEW - d.roofSlope); // ~2.374 m
+      const absFrontIn = Math.abs(d.xFront) - wallT;         // 4.85 m
+      const absBack = Math.abs(d.xFront) - dBack;            // 2.576 m
+      // Przeliczenie rzutu na współrzędną u na płaszczyźnie przesuniętej o `inset` wzdłuż normalOut
+      // world_x = u * cosEW + inset * sinEW  =>  u = (world_x - inset * sinEW) / cosEW
+      const uBackRaw = (absBack - inset * sinEW) / cosEW;
+      const uFrontRaw = (absFrontIn - inset * sinEW) / cosEW;
+
+      // Zapewnij min. 6 cm zapasu od krawężnicy narożnej i od zewnętrznego obrysu warstwy
+      const vOuter = Math.abs(d.zCenter) + halfClearW; // 3.21 m
+      const uMinHipSafe = ((vOuter + 0.06 - Math.abs(zRidgeNorth)) / runN) * hypEW;
+      const uMin = Math.max(uBackRaw, uMinHipSafe);
+      const uMax = Math.min(uFrontRaw, uSlabMax - 0.06);
+
+      if (side === 'east') {
+        // Dla połaci wschodniej axisV = (0, 0, -1) => v = -z
+        return { uMin, uMax, vMin: -d.zCenter - halfClearW, vMax: -d.zCenter + halfClearW };
+      }
+      // Dla połaci zachodniej axisV = (0, 0, +1) => v = +z
+      return { uMin, uMax, vMin: d.zCenter - halfClearW, vMax: d.zCenter + halfClearW };
+    }
+
+    // Połać północna: axisV = (-1, 0, 0) => v = -x
+    const dBack = d.frontHeight / (slopeN - d.roofSlope); // ~2.13 m
+    const distFrontIn = (zRidgeNorth - d.zFront) - wallT; // 4.40 m
+    const distBack = (zRidgeNorth - d.zFront) - dBack;    // 2.37 m
+    const uMin = (distBack - inset * sinN) / cosN;
+    const uMax = Math.min((distFrontIn - inset * sinN) / cosN, uSlabMax - 0.06);
+    return { uMin, uMax, vMin: -d.xCenter - halfClearW, vMax: -d.xCenter + halfClearW };
+  }
+
+  /**
    * ZMIANA 14: Wewnętrzna warstwa ocieplenia 30 cm (wełna mineralna/piana PUR)
-   * oraz gładkie skosy z płyt gipsowo-kartonowych (GK) ściśle dopasowane do nowej geometrii dachu.
+   * oraz gładkie skosy z płyt gipsowo-kartonowych (GK) z wyciętymi otworami na wszystkie 3 lukarny!
    */
   _buildAtticInsulationAndGK(group, xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, showDiff) {
     const insulGroup = new THREE.Group();
@@ -288,98 +412,97 @@ export class RoofTrussBuilder {
     const gkMat = showDiff ? m.get('diffNewSolid') : m.get('gkDrywall');
 
     const hRoof = yRidge - yEaves;
-    const roofY = (x, z) => {
-      const yEW = yRidge - hRoof * (Math.abs(x) / xEaves);
-      const yN = z >= zRidgeNorth ? yRidge : yRidge - hRoof * ((zRidgeNorth - z) / (zRidgeNorth - zNorthEaves));
-      return Math.min(yEW, yN);
-    };
+    const runN = zRidgeNorth - zNorthEaves;
+    const hypEW = Math.hypot(xEaves, hRoof);
+    const hypN = Math.hypot(runN, hRoof);
+    const tIn = 0.885; // xIn = 5.09 m (< 5.12 m), zNorthIn = -5.71 m (przy -0.06 inset -> -5.68 m wewnątrz -5.70 m)
+    const uMaxEW = hypEW * tIn;
+    const uMaxN = hypN * tIn;
+    const vNorthCorner = Math.abs(zRidgeNorth) + runN * tIn; // 5.64 m
+    const vSouthEdge = 0.38; // lico ściany południowej Z = -0.38 m
 
-    // Parametryczny obrys ściśle wewnątrz murów (wspólny współczynnik tIn gwarantuje współpłaszczyznowość naroży!)
-    const tIn = 0.85;
-    const xIn = xEaves * tIn; // 4.888 m (wewnątrz lica 5.12 m)
-    const zNorthIn = zRidgeNorth - (zRidgeNorth - zNorthEaves) * tIn; // -5.53 m (wewnątrz lica -5.70 m)
-    const zSouthIn = -0.38;
-    const yCornerIn = yRidge - hRoof * tIn; // 8.158 m
-
-    const buildInwardLayer = (pts, insetStart, thickness, mat, name, isCollider = false) => {
-      const e1 = new THREE.Vector3().subVectors(pts[1], pts[0]);
-      const e2 = new THREE.Vector3().subVectors(pts[2], pts[0]);
-      const normalOut = new THREE.Vector3().crossVectors(e1, e2).normalize();
-      if (normalOut.y < 0) normalOut.negate();
-      const inward = normalOut.clone().negate();
-
-      const outerPts = pts.map((p) => p.clone().addScaledVector(inward, insetStart));
-      const innerPts = pts.map((p) => p.clone().addScaledVector(inward, insetStart + thickness));
-
-      const positions = [];
-      const indices = [];
-      const pushQuad = (a, b, c, d) => {
-        const base = positions.length / 3;
-        positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z);
-        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      };
-
-      if (pts.length === 4) {
-        pushQuad(outerPts[0], outerPts[1], outerPts[2], outerPts[3]);
-        pushQuad(innerPts[3], innerPts[2], innerPts[1], innerPts[0]);
-        for (let i = 0; i < 4; i++) {
-          const ni = (i + 1) % 4;
-          pushQuad(outerPts[i], outerPts[ni], innerPts[ni], innerPts[i]);
-        }
-      } else if (pts.length === 3) {
-        const base = positions.length / 3;
-        positions.push(
-          outerPts[0].x, outerPts[0].y, outerPts[0].z,
-          outerPts[1].x, outerPts[1].y, outerPts[1].z,
-          outerPts[2].x, outerPts[2].y, outerPts[2].z,
-          innerPts[2].x, innerPts[2].y, innerPts[2].z,
-          innerPts[1].x, innerPts[1].y, innerPts[1].z,
-          innerPts[0].x, innerPts[0].y, innerPts[0].z
-        );
-        indices.push(base, base + 1, base + 2, base + 3, base + 4, base + 5);
-        for (let i = 0; i < 3; i++) {
-          const ni = (i + 1) % 3;
-          pushQuad(outerPts[i], outerPts[ni], innerPts[ni], innerPts[i]);
-        }
-      }
-
-      const geom = new THREE.BufferGeometry();
-      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geom.setIndex(indices);
-      geom.computeVertexNormals();
-
-      const mesh = new THREE.Mesh(geom, mat);
-      mesh.receiveShadow = true;
-      mesh.name = name;
-      if (isCollider) mesh.userData.isWallCollider = true;
-      insulGroup.add(mesh);
-    };
-
-    const eastPts = [
-      new THREE.Vector3(xIn, roofY(xIn, zSouthIn), zSouthIn),
-      new THREE.Vector3(xIn, yCornerIn, zNorthIn),
-      new THREE.Vector3(0.0, yRidge, zRidgeNorth),
-      new THREE.Vector3(0.0, yRidge, zSouthIn),
-    ];
-    const westPts = [
-      new THREE.Vector3(-xIn, yCornerIn, zNorthIn),
-      new THREE.Vector3(-xIn, roofY(-xIn, zSouthIn), zSouthIn),
-      new THREE.Vector3(0.0, yRidge, zSouthIn),
-      new THREE.Vector3(0.0, yRidge, zRidgeNorth),
-    ];
-    const northPts = [
-      new THREE.Vector3(xIn, yCornerIn, zNorthIn),
-      new THREE.Vector3(-xIn, yCornerIn, zNorthIn),
-      new THREE.Vector3(0.0, yRidge, zRidgeNorth),
+    const slopeDefs = [
+      {
+        side: 'east',
+        label: 'East',
+        origin: new THREE.Vector3(0, yRidge, 0),
+        axisU: new THREE.Vector3(xEaves, -hRoof, 0).normalize(),
+        normalOut: new THREE.Vector3(hRoof, xEaves, 0).normalize(),
+        outerPoly2D: [
+          [0, vSouthEdge],
+          [uMaxEW, vSouthEdge],
+          [uMaxEW, vNorthCorner],
+          [0, Math.abs(zRidgeNorth)],
+        ],
+        uSlabMax: uMaxEW,
+      },
+      {
+        side: 'west',
+        label: 'West',
+        origin: new THREE.Vector3(0, yRidge, 0),
+        axisU: new THREE.Vector3(-xEaves, -hRoof, 0).normalize(),
+        normalOut: new THREE.Vector3(-hRoof, xEaves, 0).normalize(),
+        outerPoly2D: [
+          [0, -vSouthEdge],
+          [0, -Math.abs(zRidgeNorth)],
+          [uMaxEW, -vNorthCorner],
+          [uMaxEW, -vSouthEdge],
+        ],
+        uSlabMax: uMaxEW,
+      },
+      {
+        side: 'north',
+        label: 'North',
+        origin: new THREE.Vector3(0, yRidge, zRidgeNorth),
+        axisU: new THREE.Vector3(0, -hRoof, -runN).normalize(),
+        normalOut: new THREE.Vector3(0, runN, -hRoof).normalize(),
+        outerPoly2D: [
+          [0, 0],
+          [uMaxN, -xEaves * tIn],
+          [uMaxN, xEaves * tIn],
+        ],
+        uSlabMax: uMaxN,
+      },
     ];
 
-    for (const [label, pts] of [
-      ['East', eastPts],
-      ['West', westPts],
-      ['North', northPts],
-    ]) {
-      buildInwardLayer(pts, 0.06, 0.24, woolMat, `Z14_Wool_${label}`, false);
-      buildInwardLayer(pts, 0.30, 0.04, gkMat, `Z14_GK_${label}`, true);
+    for (const def of slopeDefs) {
+      // Warstwa 1: 24 cm wełny mineralnej (od -0.30 do -0.06 m pod dachówką) z otworem na lukarnę
+      const holeWool = this._getDormerHole2D(def.side, xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, -0.18, def.uSlabMax);
+      insulGroup.add(
+        this._createSlopedSlabWithHoles({
+          origin: def.origin,
+          axisU: def.axisU,
+          normalOut: def.normalOut,
+          outerPoly2D: def.outerPoly2D,
+          holes2D: holeWool ? [holeWool] : [],
+          insetStart: -0.30,
+          thickness: 0.24,
+          material: woolMat,
+          name: `Z14_Wool_${def.label}`,
+          castShadow: false,
+          receiveShadow: true,
+          isCollider: false,
+        })
+      );
+
+      // Warstwa 2: 4 cm płyty GK (od -0.34 do -0.30 m pod dachówką) z otworem na lukarnę
+      const holeGK = this._getDormerHole2D(def.side, xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, -0.32, def.uSlabMax);
+      insulGroup.add(
+        this._createSlopedSlabWithHoles({
+          origin: def.origin,
+          axisU: def.axisU,
+          normalOut: def.normalOut,
+          outerPoly2D: def.outerPoly2D,
+          holes2D: holeGK ? [holeGK] : [],
+          insetStart: -0.34,
+          thickness: 0.04,
+          material: gkMat,
+          name: `Z14_GK_${def.label}`,
+          castShadow: true,
+          receiveShadow: true,
+          isCollider: true,
+        })
+      );
     }
 
     group.add(insulGroup);
@@ -538,128 +661,107 @@ export class RoofTrussBuilder {
   }
 
   /**
-   * Tworzy 3 połacie dachu czterospadowego kopertowego (Wschodnia, Zachodnia, Północna),
-   * gąsiory kalenicowe i narożne, rynny okapowe oraz (dla Segmentu A) brązowy pas nadrynnowy.
+   * Tworzy 3 połacie dachu czterospadowego kopertowego (Wschodnia, Zachodnia, Północna)
+   * Z PRAWDZIWYMI WYCIĘCIAMI na wszystkie 3 lukarny (i okna Velux w Segmencie A),
+   * dzięki czemu światło słoneczne wpada do wnętrza poddasza przez okna lukarn!
    */
   buildRoofCoverPlanes(group, xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, isSouthTwin = false) {
     const m = this.materials;
     const thickness = 0.09;
+    const hRoof = yRidge - yEaves;
+    const runN = zRidgeNorth - zNorthEaves;
+    const hypEW = Math.hypot(xEaves, hRoof);
+    const hypN = Math.hypot(runN, hRoof);
+    const cosEW = xEaves / hypEW;
 
-    const createThickSlope = (pts, uvScaleX, uvScaleY, name, mat = m.get('roofTile')) => {
-      const v0 = pts[0];
-      const v1 = pts[1];
-      const v2 = pts[2];
-      const e1 = new THREE.Vector3().subVectors(v1, v0);
-      const e2 = new THREE.Vector3().subVectors(v2, v0);
-      const normal = new THREE.Vector3().crossVectors(e1, e2).normalize();
-      if (normal.y < 0) normal.negate();
+    // Otwory pod lukarny (oraz okna połaciowe Velux w Segmencie A) w płaszczyźnie dachówki
+    const eastHoles = [];
+    const westHoles = [];
+    const northHoles = [];
 
-      const offset = normal.clone().multiplyScalar(thickness);
-      const topPts = pts.map((p) => p.clone().add(offset));
+    const holeE = this._getDormerHole2D('east', xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, 0, hypEW);
+    const holeW = this._getDormerHole2D('west', xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, 0, hypEW);
+    const holeN = this._getDormerHole2D('north', xEaves, zNorthEaves, zRidgeNorth, yEaves, yRidge, 0, hypN);
+    if (holeE) eastHoles.push(holeE);
+    if (holeW) westHoles.push(holeW);
+    if (holeN) northHoles.push(holeN);
 
-      const positions = [];
-      const uvs = [];
-      const indices = [];
-
-      const pushQuad = (a, b, c, d, uMax, vMax) => {
-        const base = positions.length / 3;
-        positions.push(
-          a.x, a.y, a.z,
-          b.x, b.y, b.z,
-          c.x, c.y, c.z,
-          d.x, d.y, d.z
-        );
-        uvs.push(0, 0, uMax, 0, uMax, vMax, 0, vMax);
-        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      };
-
-      if (pts.length === 4) {
-        pushQuad(topPts[0], topPts[1], topPts[2], topPts[3], uvScaleX, uvScaleY);
-        pushQuad(pts[3], pts[2], pts[1], pts[0], uvScaleX, uvScaleY);
-        for (let i = 0; i < 4; i++) {
-          const ni = (i + 1) % 4;
-          pushQuad(pts[i], pts[ni], topPts[ni], topPts[i], 1, 0.2);
-        }
-      } else if (pts.length === 3) {
-        const base = positions.length / 3;
-        positions.push(
-          topPts[0].x, topPts[0].y, topPts[0].z,
-          topPts[1].x, topPts[1].y, topPts[1].z,
-          topPts[2].x, topPts[2].y, topPts[2].z,
-          pts[2].x, pts[2].y, pts[2].z,
-          pts[1].x, pts[1].y, pts[1].z,
-          pts[0].x, pts[0].y, pts[0].z
-        );
-        uvs.push(
-          0, 0,
-          uvScaleX, 0,
-          uvScaleX * 0.5, uvScaleY,
-          uvScaleX * 0.5, uvScaleY,
-          uvScaleX, 0,
-          0, 0
-        );
-        indices.push(base, base + 1, base + 2, base + 3, base + 4, base + 5);
-        for (let i = 0; i < 3; i++) {
-          const ni = (i + 1) % 3;
-          pushQuad(pts[i], pts[ni], topPts[ni], topPts[i], 1, 0.2);
+    if (isSouthTwin) {
+      for (const sk of ROOF_SPEC.twinSkylights) {
+        const uCenter = Math.abs(sk.x) / cosEW;
+        const halfL = sk.lengthSlope * 0.5 - 0.06;
+        const halfW = sk.widthZ * 0.5 - 0.06;
+        if (sk.side === 'east') {
+          eastHoles.push({ uMin: uCenter - halfL, uMax: uCenter + halfL, vMin: -sk.z - halfW, vMax: -sk.z + halfW });
+        } else {
+          westHoles.push({ uMin: uCenter - halfL, uMax: uCenter + halfL, vMin: sk.z - halfW, vMax: sk.z + halfW });
         }
       }
+    }
 
-      const geom = new THREE.BufferGeometry();
-      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      geom.setIndex(indices);
-      geom.computeVertexNormals();
-
-      const mesh = new THREE.Mesh(geom, mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.name = name;
-      return mesh;
-    };
-
-    // 1. Połać wschodnia (frontowa)
+    // 1. Połać wschodnia (frontowa) z otworem na lukarnę wschodnią
     group.add(
-      createThickSlope(
-        [
-          new THREE.Vector3(xEaves, yEaves, 0.0),
-          new THREE.Vector3(xEaves, yEaves, zNorthEaves),
-          new THREE.Vector3(0.0, yRidge, zRidgeNorth),
-          new THREE.Vector3(0.0, yRidge, 0.0),
+      this._createSlopedSlabWithHoles({
+        origin: new THREE.Vector3(0, yRidge, 0),
+        axisU: new THREE.Vector3(xEaves, -hRoof, 0).normalize(),
+        normalOut: new THREE.Vector3(hRoof, xEaves, 0).normalize(),
+        outerPoly2D: [
+          [0, 0],
+          [hypEW, 0],
+          [hypEW, Math.abs(zNorthEaves)],
+          [0, Math.abs(zRidgeNorth)],
         ],
-        1.25,
-        1.55,
-        'Połać dachowa wschodnia (karpiówka)'
-      )
+        holes2D: eastHoles,
+        insetStart: 0,
+        thickness,
+        uvScaleU: 0.24,
+        uvScaleV: 0.22,
+        material: m.get('roofTile'),
+        name: 'Połać dachowa wschodnia (karpiówka)',
+      })
     );
 
-    // 2. Połać zachodnia (ogrodowa)
+    // 2. Połać zachodnia (ogrodowa) z otworem na lukarnę zachodnią
     group.add(
-      createThickSlope(
-        [
-          new THREE.Vector3(-xEaves, yEaves, zNorthEaves),
-          new THREE.Vector3(-xEaves, yEaves, 0.0),
-          new THREE.Vector3(0.0, yRidge, 0.0),
-          new THREE.Vector3(0.0, yRidge, zRidgeNorth),
+      this._createSlopedSlabWithHoles({
+        origin: new THREE.Vector3(0, yRidge, 0),
+        axisU: new THREE.Vector3(-xEaves, -hRoof, 0).normalize(),
+        normalOut: new THREE.Vector3(-hRoof, xEaves, 0).normalize(),
+        outerPoly2D: [
+          [0, 0],
+          [0, -Math.abs(zRidgeNorth)],
+          [hypEW, -Math.abs(zNorthEaves)],
+          [hypEW, 0],
         ],
-        1.25,
-        1.55,
-        'Połać dachowa zachodnia (karpiówka)'
-      )
+        holes2D: westHoles,
+        insetStart: 0,
+        thickness,
+        uvScaleU: 0.24,
+        uvScaleV: 0.22,
+        material: m.get('roofTile'),
+        name: 'Połać dachowa zachodnia (karpiówka)',
+      })
     );
 
-    // 3. Połać północna (kopertowa szczytowa – dla Segmentu A odbita na południe)
+    // 3. Połać północna (kopertowa szczytowa) z otworem na lukarnę północną
     group.add(
-      createThickSlope(
-        [
-          new THREE.Vector3(xEaves, yEaves, zNorthEaves),
-          new THREE.Vector3(-xEaves, yEaves, zNorthEaves),
-          new THREE.Vector3(0.0, yRidge, zRidgeNorth),
+      this._createSlopedSlabWithHoles({
+        origin: new THREE.Vector3(0, yRidge, zRidgeNorth),
+        axisU: new THREE.Vector3(0, -hRoof, -runN).normalize(),
+        normalOut: new THREE.Vector3(0, runN, -hRoof).normalize(),
+        outerPoly2D: [
+          [0, 0],
+          [hypN, -xEaves],
+          [hypN, xEaves],
         ],
-        2.3,
-        1.45,
-        'Połać dachowa północna (kopertowa)'
-      )
+        holes2D: northHoles,
+        insetStart: 0,
+        thickness,
+        uvScaleU: 0.24,
+        uvScaleV: 0.22,
+        material: m.get('roofTile'),
+        name: 'Połać dachowa północna (kopertowa)',
+      })
     );
 
     // Gąsiory kalenicy głównej i długich krawężnic narożnych NE/NW
@@ -756,16 +858,19 @@ export class RoofTrussBuilder {
   }
 
   /**
-   * Wydłużone lukarny pulpitowe (wąski front nisko przy okapie, tynkowane trójkątne policzki,
-   * długi daszek z blachy na rąbek stojący ściśle przycięty do kąta połaci — brak przebić do strychu!).
+   * Wydłużone lukarny pulpitowe (wąski front nisko przy okapie, tynkowane policzki na zewnątrz,
+   * czyste wnęki wykończone GK od wnętrza poddasza otwierające widok i światło słoneczne do pokoi!).
    */
-  buildElongatedDormers(group, yEaves, yRidge, xEaves, zNorthEaves, zRidgeNorth, isSouthTwin = false) {
+  buildElongatedDormers(group, yEaves, yRidge, xEaves, zNorthEaves, zRidgeNorth, isSouthTwin = false, isReno = false, showDiff = false) {
     const m = this.materials;
     const hRoof = yRidge - yEaves;
     const slopeEW = hRoof / xEaves;
     const slopeN = hRoof / (zRidgeNorth - zNorthEaves);
     const roofSheetMat = isSouthTwin ? m.get('dormerSheetBrown') : m.get('dormerZincSilver');
     const cheekMat = m.get('facadePlaster');
+    const interiorLiningMat = isReno
+      ? (showDiff ? m.get('diffNewSolid') : m.get('gkDrywall'))
+      : m.get('facadePlaster');
     const frameMat = isSouthTwin ? m.get('windowFrame') : m.get('zincSheet');
 
     /**
@@ -781,7 +886,7 @@ export class RoofTrussBuilder {
       const yTopFront = yFrontBase + frontHeight;
       const yBack = yFrontBase + mainSlope * dBack;
 
-      // 1. Dwa trójkątne tynkowane policzki boczne ściśle dopasowane do spadku dachu (zero wystawania w dół!)
+      // 1. Dwa trójkątne tynkowane policzki boczne na zewnątrz połaci
       const cheekShape = new THREE.Shape();
       cheekShape.moveTo(0, yFrontBase - 0.06);
       cheekShape.lineTo(0, yTopFront);
@@ -799,26 +904,52 @@ export class RoofTrussBuilder {
         dGroup.add(cheek);
       }
 
-      // 2. Ścianka frontowa wokół pojedynczego wąskiego okna poddaszowego
+      // 1b. Wewnętrzne glify / policzki wnęki lukarny sięgające w dół aż do płaszczyzny skosu GK (-0.42 m),
+      // zamykające estetycznie przekrój ocieplenia 30 cm wewnątrz pomieszczeń poddasza!
+      const innerDepthDrop = isReno ? 0.42 : 0.14;
+      const innerCheekShape = new THREE.Shape();
+      innerCheekShape.moveTo(-0.04, Math.max(yEaves, yFrontBase - innerDepthDrop));
+      innerCheekShape.lineTo(-0.04, yTopFront - 0.02);
+      innerCheekShape.lineTo(-dBack - 0.02, yBack - 0.02);
+      innerCheekShape.lineTo(-dBack - 0.02, yBack - innerDepthDrop);
+      innerCheekShape.closePath();
+
+      const innerCheekGeo = new THREE.ExtrudeGeometry(innerCheekShape, { depth: 0.035, bevelEnabled: false });
+      innerCheekGeo.translate(0, 0, -0.0175);
+      const innerHalfW = width * 0.5 - cheekT + 0.015;
+      for (const side of [-1, 1]) {
+        const iCheek = new THREE.Mesh(innerCheekGeo, interiorLiningMat);
+        iCheek.position.z = side * innerHalfW;
+        iCheek.castShadow = true;
+        iCheek.receiveShadow = true;
+        dGroup.add(iCheek);
+      }
+
+      // 2. Ścianka frontowa wokół pojedynczego wąskiego okna poddaszowego (+ ściana podokienna do posadzki!)
       const winW = width - 0.30;      // ~0.84 m
       const winH = frontHeight - 0.28; // ~0.87 m
       const sillY = yFrontBase + 0.13;
       const headY = sillY + winH;
       const wallT = 0.10;
 
-      // Pas podokienny + nadproże + 2 słupki boczne ścianki frontowej
+      // Podokienna ścianka frontowa wnęki (od posadzki poddasza yEaves aż pod parapet – bez dziury w dół!)
+      const underSillH = Math.max(0.18, sillY - yEaves);
       const underSill = new THREE.Mesh(
-        new THREE.BoxGeometry(wallT, 0.18, width - cheekT * 2 + 0.02),
-        cheekMat
+        new THREE.BoxGeometry(wallT, underSillH, width - cheekT * 2 + 0.04),
+        isReno ? interiorLiningMat : cheekMat
       );
-      underSill.position.set(-wallT * 0.5, yFrontBase + 0.04, 0);
+      underSill.position.set(-wallT * 0.5, yEaves + underSillH * 0.5, 0);
+      underSill.castShadow = true;
+      underSill.receiveShadow = true;
       dGroup.add(underSill);
 
+      const headerH = Math.max(0.08, yTopFront - headY);
       const header = new THREE.Mesh(
-        new THREE.BoxGeometry(wallT, Math.max(0.08, yTopFront - headY), width - cheekT * 2 + 0.02),
+        new THREE.BoxGeometry(wallT, headerH, width - cheekT * 2 + 0.04),
         cheekMat
       );
-      header.position.set(-wallT * 0.5, headY + Math.max(0.08, yTopFront - headY) * 0.5, 0);
+      header.position.set(-wallT * 0.5, headY + headerH * 0.5, 0);
+      header.castShadow = true;
       dGroup.add(header);
 
       const jambW = (width - cheekT * 2 - winW) * 0.5;
@@ -829,11 +960,12 @@ export class RoofTrussBuilder {
             cheekMat
           );
           jamb.position.set(-wallT * 0.5, sillY + winH * 0.5, side * (winW * 0.5 + jambW * 0.5));
+          jamb.castShadow = true;
           dGroup.add(jamb);
         }
       }
 
-      // 3. Pojedyncze okno lukarny (ościeżnica, szyba, parapet z obróbką)
+      // 3. Pojedyncze okno lukarny (ościeżnica, przezroczysta szyba NIE rzucająca cienia, parapet zewn. i wewn.)
       const fT = 0.05;
       const winMidY = sillY + winH * 0.5;
       const frameTop = new THREE.Mesh(new THREE.BoxGeometry(0.07, fT, winW), frameMat);
@@ -844,18 +976,21 @@ export class RoofTrussBuilder {
       frameL.position.set(-0.02, winMidY, -winW * 0.5 + fT * 0.5);
       const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.07, winH, fT), frameMat);
       frameR.position.set(-0.02, winMidY, winW * 0.5 - fT * 0.5);
-      const sill = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, winW + 0.10), roofSheetMat);
-      sill.position.set(0.02, sillY - 0.01, 0);
+      const sillExt = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, winW + 0.10), roofSheetMat);
+      sillExt.position.set(0.02, sillY - 0.01, 0);
+      const sillInt = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, winW + 0.06), m.get('windowFrame'));
+      sillInt.position.set(-0.08, sillY - 0.005, 0);
 
       const glass = new THREE.Mesh(
         new THREE.BoxGeometry(0.02, winH - fT * 2, winW - fT * 2),
         m.get('windowGlass')
       );
       glass.position.set(-0.03, winMidY, 0);
+      glass.castShadow = false;
       glass.userData.isGlassPane = true;
-      dGroup.add(frameTop, frameBot, frameL, frameR, sill, glass);
+      dGroup.add(frameTop, frameBot, frameL, frameR, sillExt, sillInt, glass);
 
-      // 4. Wydłużony daszek pulpitowy z blachy na rąbek stojący (okap frontowy 0.18 m + boczne 0.08 m)
+      // 4. Wydłużony daszek pulpitowy z blachy na rąbek stojący + wewnętrzny sufit GK lukarny
       const frontOverhang = 0.18;
       const backEmbed = 0.08;
       const roofSpanX = frontOverhang + dBack + backEmbed;
@@ -874,6 +1009,20 @@ export class RoofTrussBuilder {
       roofSlab.castShadow = true;
       roofSlab.receiveShadow = true;
       dGroup.add(roofSlab);
+
+      // Wewnętrzne podniebienie / sufit wnęki lukarny (biała płyta GK widoczna ze środka pokoi!)
+      const intCeilSpanX = dBack;
+      const intCeilLen = Math.hypot(intCeilSpanX, intCeilSpanX * dormerSlope);
+      const xIntMid = -intCeilSpanX * 0.5 - 0.02;
+      const yIntMid = yTopFront - xIntMid * dormerSlope - 0.02;
+      const intCeil = new THREE.Mesh(
+        new THREE.BoxGeometry(intCeilLen, 0.03, width - cheekT * 2 + 0.02),
+        interiorLiningMat
+      );
+      intCeil.position.set(xIntMid, yIntMid, 0);
+      intCeil.rotation.z = -roofAng;
+      intCeil.receiveShadow = true;
+      dGroup.add(intCeil);
 
       // 3 podłużne rąbki stojące na połaci daszku lukarny (wyraźne w kadrach 4K z drona)
       for (const rz of [-roofW * 0.42, 0.0, roofW * 0.42]) {

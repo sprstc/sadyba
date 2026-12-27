@@ -3,9 +3,9 @@
  * Punkt wejściowy aplikacji Cyfrowego Bliźniaka Architektonicznego 3D (Segment Bliźniaczy, 1955 / 1966 / 2026).
  */
 
-import { AuthGate } from './core/AuthGate.js?v=20261227c';
-import { Viewer } from './core/Viewer.js?v=20261227c';
-import { UIManager } from './ui/UIManager.js?v=20261227c';
+import { AuthGate } from './core/AuthGate.js?v=20261227d';
+import { Viewer } from './core/Viewer.js?v=20261227d';
+import { UIManager } from './ui/UIManager.js?v=20261227d';
 
 window.addEventListener('DOMContentLoaded', async () => {
   const container = document.getElementById('canvas-container');
