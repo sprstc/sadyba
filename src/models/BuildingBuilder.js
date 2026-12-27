@@ -11,9 +11,10 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC, ROOF_SPEC } from '../data/houseSpec.js?v=20261227f';
-import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227f';
-import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227f';
+import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC, ROOF_SPEC } from '../data/houseSpec.js?v=20261227g';
+import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227g';
+import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227g';
+import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227g';
 
 export class BuildingBuilder {
   constructor(materialsManager) {
@@ -154,20 +155,27 @@ export class BuildingBuilder {
       walkables.push(mesh);
     };
 
+    const renoLayout = isReno ? computeGroundRenovationLayout() : null;
+
     if (isReno) {
-      // ZMIANA 7.1: Jednolita nowa posadzka dębowa (klepka / ogrzewanie podłogowe) + płytki gorseciki w wiatrołapie i WC!
+      // ZMIANA 7.1: Jednolita nowa posadzka dębowa + płytki gorseciki w WC (110×226) i wiatrołapie (80|38|167) wg CAD!
       const floorMat = this._matNew(this.mats.oakParquet);
+      const wc = renoLayout.wc;
+      const vest = renoLayout.vestibule;
       // Połączony salon z dawną werandą (bez progu!)
       addFloorTile(xVeranda + 0.25, -1.10, -5.75, -0.38, floorMat);
-      // Trakt frontowy (otwarta kuchnia z wyspą) + WC gościnne w gorsecikach (X: +1.08..+2.05, Z: -2.08..-0.38 – wyrównane z lodówką!)
-      addFloorTile(1.05, 5.12, -5.70, -2.08, floorMat);
-      addFloorTile(2.05, 5.12, -2.08, -0.38, floorMat);
-      addFloorTile(1.08, 2.05, -2.08, -0.38, this._matNew(this.mats.gorsecikiTile));
-      // Otwarty hol wokół schodów (z otworem nad schodami piwnicznymi X: -0.95..+0.02, Z: -2.85..-0.38)
-      addFloorTile(-1.10, 1.05, -5.20, -2.85, floorMat);
-      addFloorTile(0.02, 1.05, -2.85, -1.35, floorMat);
-      // Posadzka przebudowanego wiatrołapu w płytkach gorsecikach (ZMIANA 8)
-      addFloorTile(-0.45, 1.50, -7.25, -5.20, this._matNew(this.mats.gorsecikiTile));
+      // Trakt frontowy (otwarta kuchnia z wyspą) na wschód od ścianki wiatrołapu (zero Z-fightingu!)
+      addFloorTile(vest.benchEastOuterX, 5.12, -5.70, wc.northOuterZ, floorMat);
+      addFloorTile(wc.eastOuterX, 5.12, wc.northOuterZ, -0.38, floorMat);
+      addFloorTile(wc.interior.xMin - 0.04, wc.eastOuterX, wc.northOuterZ, -0.38, this._matNew(this.mats.gorsecikiTile));
+      // Otwarty hol (na południe od wiatrołapu i wokół schodów, z otworem nad schodami piwnicznymi)
+      addFloorTile(-1.10, vest.benchEastOuterX, vest.southWallCenterZ, -2.85, floorMat);
+      addFloorTile(1.00, vest.benchEastOuterX, -2.85, wc.northOuterZ, floorMat);
+      addFloorTile(0.02, 1.00, -2.85, -1.35, floorMat);
+      // Posadzka przebudowanego wiatrołapu w płytkach gorsecikach (część zewn. + otwór muru + wnęka wewn.)
+      addFloorTile(vest.outerInterior.xMin, vest.outerInterior.xMax, vest.outerInterior.zMin, zNorth, this._matNew(this.mats.gorsecikiTile));
+      addFloorTile(vest.northWallArchXMin, vest.northWallArchXMax, zNorth, -5.70, this._matNew(this.mats.gorsecikiTile));
+      addFloorTile(vest.innerInterior.xMin, vest.innerInterior.xMax, -5.70, vest.innerInterior.zMax, this._matNew(this.mats.gorsecikiTile));
     } else {
       // Salon (klepka dębowa w jodełkę)
       addFloorTile(-5.15, -1.10, -5.70, -0.38, this.mats.oakParquet);
@@ -217,8 +225,8 @@ export class BuildingBuilder {
       openings: isReno
         ? [
             { cMin: -3.95, cMax: -2.40, yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window2' },
-            // ZMIANA 8: szersze przejście w ścianie północnej do nowego wiatrołapu
-            { cMin: -0.35, cMax: 1.35,  yMin: y0,        yMax: y0 + 2.35, type: 'openArch' },
+            // ZMIANA 8: przejście w ścianie nośnej dokładnie w osi korytarza wiatrołapu (pozostawia filar 38 cm między szafami!)
+            { cMin: renoLayout.vestibule.northWallArchXMin, cMax: renoLayout.vestibule.northWallArchXMax, yMin: y0, yMax: y0 + 2.35, type: 'openArch' },
             { cMin: 2.35,  cMax: 3.85,  yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window2' },
           ]
         : [
@@ -421,62 +429,53 @@ export class BuildingBuilder {
         yTop: y1,
         material: this.mats.interiorWall,
         openings: [
-          { cMin: -4.95, cMax: -2.85, yMin: y0, yMax: y0 + 2.30, type: 'openArch' },
+          { cMin: -4.78, cMax: -2.85, yMin: y0, yMax: y0 + 2.30, type: 'openArch' },
         ],
       });
 
-      // 2) ZMIANA 8: Wewnętrzna ściana nowego wiatrołapu (Z = -5.20 m, X: -0.45..+1.50) z PRZESZKLONYMI drzwiami do holu!
+      // 2) ZMIANA 8: Wewnętrzna wnęka wiatrołapu (80 cm: Z = -5.70..-4.90) z DWUSKRZYDŁOWYMI drzwiami przeszklonymi do holu!
+      const vest = renoLayout.vestibule;
+      const wc = renoLayout.wc;
       this._buildWall(group, {
         axis: 'X',
-        fixedCoord: -5.20,
-        thickness: tPart,
-        start: -0.45,
-        end: 1.50,
+        fixedCoord: vest.southWallCenterZ,
+        thickness: 0.10,
+        start: vest.westInnerFaceX,
+        end: vest.benchEastOuterX,
         yBottom: y0,
         yTop: y1,
         material: this._matNew(this.mats.parisianWall),
         openings: [
-          { cMin: 0.35, cMax: 1.35, yMin: y0, yMax: y0 + 2.10, type: 'vestibuleInnerDoor' },
+          { cMin: vest.doubleDoorXMin, cMax: vest.doubleDoorXMax, yMin: y0, yMax: y0 + 2.22, type: 'vestibuleDoubleGlazed' },
         ],
       });
-      // Ścianki boczne wewnętrznej części wiatrołapu (ciągła szafa bez przerwy 36 cm!)
+      // Ścianka wschodnia wnęki siedziska (40×80 cm, lico zewn. X = +1.36 m -> dokładnie 90 cm przejścia do wyspy!)
       this._buildWall(group, {
         axis: 'Z',
-        fixedCoord: -0.45,
-        thickness: tPart,
+        fixedCoord: vest.benchEastWallCenterX,
+        thickness: 0.10,
         start: -5.70,
-        end: -5.20,
-        yBottom: y0,
-        yTop: y1,
-        material: this._matNew(this.mats.parisianWall),
-        openings: [],
-      });
-      this._buildWall(group, {
-        axis: 'Z',
-        fixedCoord: 1.50,
-        thickness: tPart,
-        start: -5.70,
-        end: -5.20,
+        end: vest.southWallCenterZ + 0.05,
         yBottom: y0,
         yTop: y1,
         material: this._matNew(this.mats.parisianWall),
         openings: [],
       });
 
-      // 3) ZMIANA 9 & 12: Zabudowa zejścia do piwnicy + TOALETA GOŚCINNA (Z: -2.08..-0.38, w 100% wyrównana z lodówką dwuskrzydłową!)
+      // 3) ZMIANA 9 & 12: Zabudowa zejścia do piwnicy + POWIĘKSZONE WC GOŚCINNE (110×226 cm w świetle wg CAD!)
       this._buildWall(group, {
         axis: 'X',
         fixedCoord: -1.48,
         thickness: 0.12,
         start: 0.02,
-        end: 1.08,
+        end: wc.westWallCenterX + 0.04,
         yBottom: y0,
         yTop: y1,
         material: this._matNew(this.mats.parisianWall),
         openings: [
           {
-            cMin: 0.14,
-            cMax: 0.94,
+            cMin: 0.12,
+            cMax: 0.92,
             yMin: y0,
             yMax: y0 + 2.06,
             type: 'hingedDoor',
@@ -487,36 +486,36 @@ export class BuildingBuilder {
           },
         ],
       });
-      // Północna ścianka WC (Z = -2.08 m, równa z frontem/bokiem lodówki dwuskrzydłowej – brak narożnika 44 cm!)
+      // Północna ścianka WC (Z = -2.70 m, zewn. lico -2.76 m -> dokładnie 94 cm przejścia do wyspy!)
       this._buildWall(group, {
         axis: 'X',
-        fixedCoord: -2.08,
+        fixedCoord: wc.northWallCenterZ,
         thickness: 0.12,
-        start: 1.08,
-        end: 2.05,
+        start: wc.westWallCenterX - 0.04,
+        end: wc.eastOuterX,
         yBottom: y0,
         yTop: y1,
         material: this._matNew(this.mats.parisianWall),
         openings: [
           {
-            cMin: 1.16,
-            cMax: 1.96,
+            cMin: wc.doorXMin,
+            cMax: wc.doorXMax,
             yMin: y0,
             yMax: y0 + 2.06,
             type: 'hingedDoor',
             id: 'gf-wc-reno',
-            label: 'Drzwi WC gościnnego',
-            openAngle: 1.45,
+            label: 'Drzwi WC gościnnego (80×206)',
+            openAngle: -1.45,
             initialOpen: false,
           },
         ],
       });
-      // Ścianka dzieląca klatkę schodową od WC (X = +1.08) oraz ścianka wschodnia WC (X = +2.05, oparcie dla lodówki!)
+      // Ścianka zachodnia WC przy klatce schodowej (X = +1.00) oraz ścianka wschodnia WC (X = +2.20, plecy dla magic corner + 44 + lodówki 101!)
       this._buildWall(group, {
         axis: 'Z',
-        fixedCoord: 1.08,
-        thickness: 0.12,
-        start: -2.08,
+        fixedCoord: wc.westWallCenterX,
+        thickness: 0.08,
+        start: wc.northOuterZ,
         end: zSouth - tExt,
         yBottom: y0,
         yTop: y1,
@@ -525,9 +524,9 @@ export class BuildingBuilder {
       });
       this._buildWall(group, {
         axis: 'Z',
-        fixedCoord: 2.05,
+        fixedCoord: wc.eastWallCenterX,
         thickness: 0.12,
-        start: -2.08,
+        start: wc.northOuterZ,
         end: zSouth - tExt,
         yBottom: y0,
         yTop: y1,
@@ -2671,6 +2670,56 @@ export class BuildingBuilder {
         materialType: 'glass',
       });
       joinery.add(mainPivot);
+    } else if (op.type === 'vestibuleDoubleGlazed') {
+      // Dwuskrzydłowe przeszklone drzwi loftowe wiatrołapu (otwierane do holu – jak na rzucie CAD!)
+      const frameT = 0.04;
+      const frameMat = this.mats.hsFrameDark || this.mats.railingSteel;
+      const jambL = new THREE.Mesh(new THREE.BoxGeometry(frameT, h, thickness + 0.02), frameMat);
+      jambL.position.x = -w * 0.5 + frameT * 0.5;
+      const jambR = new THREE.Mesh(new THREE.BoxGeometry(frameT, h, thickness + 0.02), frameMat);
+      jambR.position.x = w * 0.5 - frameT * 0.5;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(w, frameT, thickness + 0.02), frameMat);
+      head.position.y = h * 0.5 - frameT * 0.5;
+      joinery.add(jambL, jambR, head);
+
+      const leafW = (w - frameT * 2) * 0.5 - 0.008;
+      const leafH = h - frameT - 0.01;
+      for (const sign of [-1, 1]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(sign * (w * 0.5 - frameT), -frameT * 0.5, 0);
+        const dirX = -sign;
+
+        // Smukła rama + poziomy szpros + tafla szkła przeziernego
+        const stileOuter = new THREE.Mesh(new THREE.BoxGeometry(0.036, leafH, 0.04), frameMat);
+        stileOuter.position.x = dirX * 0.018;
+        const stileInner = new THREE.Mesh(new THREE.BoxGeometry(0.036, leafH, 0.04), frameMat);
+        stileInner.position.x = dirX * (leafW - 0.018);
+        const topRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.04, 0.04), frameMat);
+        topRail.position.set(dirX * leafW * 0.5, leafH * 0.5 - 0.02, 0);
+        const botRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.14, 0.04), frameMat);
+        botRail.position.set(dirX * leafW * 0.5, -leafH * 0.5 + 0.07, 0);
+        const midBar = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.022, 0.03), frameMat);
+        midBar.position.set(dirX * leafW * 0.5, 0.05, 0);
+
+        const glass = new THREE.Mesh(
+          new THREE.BoxGeometry(leafW - 0.072, leafH - 0.18, 0.014),
+          this.mats.loftGlass || this.mats.glassClear
+        );
+        glass.position.set(dirX * leafW * 0.5, 0.05, 0);
+        glass.userData.isGlassPane = true;
+
+        pivot.add(stileOuter, stileInner, topRail, botRail, midBar, glass);
+        markDoorPivot(pivot, {
+          id: `vestibule-double-${sign < 0 ? 'W' : 'E'}`,
+          pairId: 'vestibule-double-glazed',
+          label: 'Dwuskrzydłowe drzwi przeszklone wiatrołapu',
+          closedAngle: 0,
+          openAngle: sign * 1.42, // otwierane do wnętrza holu (+Z)!
+          initialOpen: false,
+          materialType: 'glass',
+        });
+        joinery.add(pivot);
+      }
     } else if (op.type === 'entryDoor' || op.type === 'gardenDoor') {
       const jambT = 0.045;
       const jambL = new THREE.Mesh(new THREE.BoxGeometry(jambT, h, thickness + 0.03), this.mats.doorWood);
@@ -3362,15 +3411,19 @@ export class BuildingBuilder {
     const group = new THREE.Group();
     group.name = 'ZMIANA8_10_Renovated_Vestibule_And_Stairs';
 
+    const layout = computeGroundRenovationLayout();
+    const vest = layout.vestibule;
+    const shell = vest.outerShell;
+
     const wallMat = this._matNew(this.mats.facadePlaster);
     const plinthMat = this._matNew(this.mats.plinthPlaster);
-    const xWest = -0.45;
-    const xEast = 1.50; // szerokość ~1.95 m
-    const zNorthOut = -7.25; // wysunięcie 1.17 m poza lico Z = -6.08
-    const zWall = BUILDING_DIMS.Z_NORTH_FACE; // -6.08 m
-    const depthOut = Math.abs(zNorthOut - zWall);
-    const vestW = xEast - xWest;
-    const vestXMid = (xWest + xEast) * 0.5;
+    const xWest = shell.xMin;        // -0.86 m
+    const xEast = shell.xMax;        // +1.58 m (szer. zewn. 2.44 m)
+    const zNorthOut = shell.zMin;    // -7.97 m (wysięg 1.89 m zewn. = 1.67 m w świetle!)
+    const zWall = shell.zMax;        // -6.08 m
+    const depthOut = shell.sz;       // 1.89 m
+    const vestW = shell.sx;          // 2.44 m
+    const vestXMid = shell.cx;
 
     // 1. Podbudowa / cokół pod wysuniętym wiatrołapem (Y = 0 .. +1.60 m)
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(vestW, y0, depthOut), plinthMat);
@@ -3380,7 +3433,7 @@ export class BuildingBuilder {
     plinth.userData.isWallCollider = true;
     group.add(plinth);
 
-    // 2. Ściany zewnętrzne wysuniętego wiatrołapu (północna Z NOWYM OKNEM DOŚWIETLAJĄCYM, zachodnia pełna, wschodnia z drzwiami 100×206)
+    // 2. Ściany zewnętrzne wysuniętego wiatrołapu (z oknem w ścianie północnej dokładnie za konsolą 80×30!)
     const hWall = y1 - y0;
     this._buildWall(group, {
       axis: 'X',
@@ -3392,8 +3445,13 @@ export class BuildingBuilder {
       yTop: y1,
       material: wallMat,
       openings: [
-        // Nowe doświetlające okno wiatrołapu wg uwagi na rzucie IWO_1.00!
-        { cMin: 0.15, cMax: 1.10, yMin: y0 + 0.92, yMax: y0 + 2.12, type: 'window2' },
+        {
+          cMin: vest.console.cx - 0.43,
+          cMax: vest.console.cx + 0.43,
+          yMin: y0 + 0.90,
+          yMax: y0 + 2.25,
+          type: 'window1',
+        },
       ],
     });
 
@@ -3403,7 +3461,7 @@ export class BuildingBuilder {
     westVWall.userData.isWallCollider = true;
     group.add(westVWall);
 
-    // Ściana wschodnia wiatrołapu (X = +1.50 m) z nowymi drzwiami zewnętrznymi 100×206 cm (Z: -7.08..-6.08)
+    // Ściana wschodnia wiatrołapu (X = +1.58 m) z nowymi drzwiami zewnętrznymi PR 100×206 cm
     this._buildWall(group, {
       axis: 'Z',
       fixedCoord: xEast - 0.11,
@@ -3414,7 +3472,7 @@ export class BuildingBuilder {
       yTop: y1,
       material: wallMat,
       openings: [
-        { cMin: -7.12, cMax: -6.12, yMin: y0, yMax: y0 + 2.06, type: 'entryDoor' },
+        { cMin: vest.entryDoorZMin, cMax: vest.entryDoorZMax, yMin: y0, yMax: y0 + 2.06, type: 'entryDoor' },
       ],
     });
 
@@ -3423,15 +3481,15 @@ export class BuildingBuilder {
     const ridgeMat = this._matNew(this.mats.ridgeTileMat, true);
     const trimMat = this._matNew(this.mats.hsFrameDark, true);
 
-    const overhang = 0.22;
-    const xEaveW = xWest - overhang;      // -0.67 m
-    const xEaveE = xEast + overhang;      // +1.72 m (szer. okapu 2.39 m)
-    const zEaveN = zNorthOut - overhang;  // -7.47 m (wysięg 1.39 m od elewacji)
+    const overhang = 0.20;
+    const xEaveW = xWest - overhang;      // -1.06 m
+    const xEaveE = xEast + overhang;      // +1.78 m (szer. okapu 2.84 m)
+    const zEaveN = zNorthOut - overhang;  // -8.17 m (wysięg 2.09 m od elewacji)
     const yEave = y1;                     // +4.40 m
     const yPeak = y1 + 0.96;              // +5.36 m (12 cm czysto poniżej parapetów I piętra +5.48 m!)
-    const hipInsetX = 0.92;
-    const xRidgeW = xEaveW + hipInsetX;   // +0.25 m
-    const xRidgeE = xEaveE - hipInsetX;   // +0.80 m (górna kalenica przyścienna 0.55 m)
+    const hipInsetX = 1.05;
+    const xRidgeW = xEaveW + hipInsetX;
+    const xRidgeE = xEaveE - hipInsetX;
 
     // Podbitka i ciemna deska okapowa pod dachem wiatrołapu
     const soffit = new THREE.Mesh(
@@ -3597,29 +3655,32 @@ export class BuildingBuilder {
     downPipe.position.set(xWest - 0.05, (yEave - 0.05) * 0.5, zNorthOut - 0.05);
     group.add(gutN, gutE, gutW, downPipe);
 
-    // 3. ZMIANA 10: Przebudowane schody zewnętrzne wejściowe (podest przed drzwiami 100×206 + 9 wygodnych stopni na wschód)
-    const landingDepth = 1.15;
+    // 3. ZMIANA 10: Przebudowane schody zewnętrzne wejściowe (dopasowane do PR 100×206 z interiorGroundPlanSpec!)
+    const st = vest.stairs;
+    const landingDepth = st.landingDepth;
+    const stairW = st.zMax - st.zMin;
+    const stairMidZ = (st.zMin + st.zMax) * 0.5;
     const landing = new THREE.Mesh(
-      new THREE.BoxGeometry(landingDepth, y0, 1.24),
+      new THREE.BoxGeometry(landingDepth, y0, stairW),
       this._matNew(this.mats.terrazzo)
     );
-    landing.position.set(xEast + landingDepth * 0.5, y0 * 0.5, zWall - 0.62);
+    landing.position.set(xEast + landingDepth * 0.5, y0 * 0.5, stairMidZ);
     landing.castShadow = true;
     landing.receiveShadow = true;
     group.add(landing);
 
-    const stepsCount = 9;
+    const stepsCount = st.stepsCount;
     const stepRise = y0 / stepsCount;
-    const stepRun = 0.29;
+    const stepRun = st.stepRun;
     const xStepsStart = xEast + landingDepth;
     for (let i = 0; i < stepsCount; i++) {
       const h = y0 - i * stepRise;
       const sx = xStepsStart + (i + 0.5) * stepRun;
       const step = new THREE.Mesh(
-        new THREE.BoxGeometry(stepRun + 0.01, h, 1.24),
+        new THREE.BoxGeometry(stepRun + 0.01, h, stairW),
         this._matNew(this.mats.terrazzo)
       );
-      step.position.set(sx, h * 0.5, zWall - 0.62);
+      step.position.set(sx, h * 0.5, stairMidZ);
       step.castShadow = true;
       step.receiveShadow = true;
       group.add(step);
@@ -3627,7 +3688,7 @@ export class BuildingBuilder {
 
     // Antracytowa balustrada stalowa ze słupkami pionowymi (pozioma na podeście + skośna wzdłuż stopni)
     const runTotal = stepsCount * stepRun;
-    const zRail = zWall - 1.20;
+    const zRail = st.zMin + 0.04;
     const railH = 0.92;
     const railMat = this._matNew(this.mats.hsFrameDark, true);
 

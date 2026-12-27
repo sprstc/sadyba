@@ -6,7 +6,8 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, PLOT_SPEC, BUILDING_DIMS } from '../data/houseSpec.js?v=20261227f';
+import { ELEVATIONS, PLOT_SPEC, BUILDING_DIMS } from '../data/houseSpec.js?v=20261227g';
+import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227g';
 
 export class SurroundingsBuilder {
   constructor(materials) {
@@ -41,8 +42,9 @@ export class SurroundingsBuilder {
     // Słup telekomunikacyjny ŻN na chodniku przed ogrodzeniem (do demontażu – ./słup do demontażu/)
     this.buildUtilityPole(utilityPoleGroup);
 
-    // Linie wymiarowe 3D i koty wysokościowe
-    this.buildArchitecturalDimensions(dimensionsGroup);
+    // Linie wymiarowe 3D i koty wysokościowe (+ metryczne wymiary CAD wnętrza w trybie Przebudowy!)
+    this.labelAnchors = [];
+    this.buildArchitecturalDimensions(dimensionsGroup, options);
 
     return {
       surroundingsGroup,
@@ -242,14 +244,24 @@ export class SurroundingsBuilder {
     drain.position.set(5.68, -0.91, signZ * rampCenterZ);
     group.add(drain);
 
-    // 3. Chodnik wejściowy od furtki (X = +10.50, Z = -7.35) do schodów ganku północnego
-    const pathFront = new THREE.Mesh(
-      new THREE.BoxGeometry(8.80, 0.04, 1.25),
-      m.get('terrazzo')
-    );
-    pathFront.position.set(6.10, 0.02, signZ * -7.35);
-    pathFront.receiveShadow = true;
-    group.add(pathFront);
+    // 3. Chodnik wejściowy od furtki (X = +10.50) do schodów wejściowych
+    if (isReno) {
+      const pathReno = new THREE.Mesh(
+        new THREE.BoxGeometry(5.40, 0.04, 1.32),
+        m.get('terrazzo')
+      );
+      pathReno.position.set(7.80, 0.02, signZ * -7.20);
+      pathReno.receiveShadow = true;
+      group.add(pathReno);
+    } else {
+      const pathFront = new THREE.Mesh(
+        new THREE.BoxGeometry(8.80, 0.04, 1.25),
+        m.get('terrazzo')
+      );
+      pathFront.position.set(6.10, 0.02, signZ * -7.35);
+      pathFront.receiveShadow = true;
+      group.add(pathFront);
+    }
 
     // 4. Historyczne 3 kręgi szamba ("SZAMBO OOO" z planu sytuacyjnego 1966 r.) w przedogródku przed kotłownią
     for (let i = 0; i < 3; i++) {
@@ -619,37 +631,108 @@ export class SurroundingsBuilder {
 
   /**
    * Buduje linie wymiarowe 3D oraz rejestruje koty do projekcji HTML 2D w Viewer.js
+   * (w trybie Przebudowy dodaje także dokładne metryczne wymiary CAD na podłodze kuchni, WC i wiatrołapu!).
    */
-  buildArchitecturalDimensions(group) {
+  buildArchitecturalDimensions(group, options = {}) {
     const lineMat = new THREE.LineBasicMaterial({
       color: 0xd4af37,
       transparent: true,
       opacity: 0.85,
     });
+    const cadInteriorLineMat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.92,
+    });
 
-    const addDimensionLine = (p1, p2, labelText, category = 'dim') => {
+    const createDimensionBadge = (text, bgColor = 'rgba(15, 23, 42, 0.88)', borderColor = '#38bdf8', textColor = '#e0f2fe') => {
+      if (typeof document === 'undefined') return null;
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 72;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const r = 14;
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(r + 6, 8);
+      ctx.lineTo(canvas.width - r - 6, 8);
+      ctx.quadraticCurveTo(canvas.width - 6, 8, canvas.width - 6, r + 8);
+      ctx.lineTo(canvas.width - 6, canvas.height - r - 8);
+      ctx.quadraticCurveTo(canvas.width - 6, canvas.height - 8, canvas.width - r - 6, canvas.height - 8);
+      ctx.lineTo(r + 6, canvas.height - 8);
+      ctx.quadraticCurveTo(6, canvas.height - 8, 6, canvas.height - r - 8);
+      ctx.lineTo(6, r + 8);
+      ctx.quadraticCurveTo(6, 8, r + 6, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 28px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(0.62, 0.175, 1);
+      sprite.renderOrder = 25;
+      return sprite;
+    };
+
+    const addDimensionLine = (p1, p2, labelText, category = 'dim', customMat = lineMat, tickSize = 0.25, showBadge = false) => {
       const pts = [p1, p2];
       const geom = new THREE.BufferGeometry().setFromPoints(pts);
-      const line = new THREE.Line(geom, lineMat);
+      const line = new THREE.Line(geom, customMat);
       group.add(line);
 
       // Krótkie kreski ograniczające (tick marks)
-      const tickH = new THREE.Vector3(0, 0.25, 0);
+      const tickH = new THREE.Vector3(0, tickSize, 0);
       for (const p of [p1, p2]) {
         const tGeom = new THREE.BufferGeometry().setFromPoints([
           p.clone().sub(tickH),
           p.clone().add(tickH),
         ]);
-        group.add(new THREE.Line(tGeom, lineMat));
+        group.add(new THREE.Line(tGeom, customMat));
       }
 
       const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+      if (showBadge) {
+        const badge = createDimensionBadge(labelText);
+        if (badge) {
+          badge.position.set(mid.x, mid.y + 0.14, mid.z);
+          group.add(badge);
+        }
+      }
       this.labelAnchors.push({
         position: mid,
         text: labelText,
         category,
       });
     };
+
+    // Metryczne linie wymiarowe CAD wnętrza parteru (widoczne w trybie Przebudowy po włączeniu „Wymiary 3D”)
+    if (options.isRenovation) {
+      const cad = computeGroundRenovationLayout();
+      for (const dim of cad.dimensions3D) {
+        addDimensionLine(
+          new THREE.Vector3(...dim.p1),
+          new THREE.Vector3(...dim.p2),
+          dim.label,
+          'dim',
+          cadInteriorLineMat,
+          0.08,
+          true
+        );
+      }
+    }
 
     // 1. Głębokość bryły głównej: 11.00 m (X od -5.50 do +5.50 przy Z = -6.65)
     addDimensionLine(

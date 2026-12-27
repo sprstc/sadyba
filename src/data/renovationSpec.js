@@ -182,9 +182,9 @@ export const RENOVATION_CHANGES = [
     floorKey: 'groundFloor',
     floorLabel: 'Parter (0)',
     category: 'sciany',
-    title: 'Przebudowa wiatrołapu (191×246 cm)',
+    title: 'Przebudowa wiatrołapu (200×285 cm wg CAD)',
     description:
-      'Nowy, wygodny i ciepły wiatrołap przy elewacji północnej z trójspadowym dachem krytym dachówką karpiówką (spójnym z dachem głównym i wymogami konserwatora), głęboką szafą wnękową, drzwiami zewnętrznymi 100×206 cm (od wschodu) i przejściem 80×206 cm do holu.',
+      'Nowy, przestronny wiatrołap przy elewacji północnej (167 cm wysunięcia zewn. + 38 cm mur + 80 cm wnęka wewnętrzna) z trójspadowym dachem z dachówki karpiówki, dwuskrzydłowymi drzwiami przeszklonymi do holu, dwoma szafami 60 cm, siedziskiem 40×80 cm, konsolą 80×30 cm i drzwiami zewnętrznymi PR 100×206 cm.',
     note: 'Oddziela strefę wejścia od otwartej części dziennej',
     clipY: 3.15,
     pinPos: { x: 0.45, y: 2.6, z: -6.15 },

@@ -7,20 +7,20 @@
 
 import * as THREE from 'three';
 import { Octree } from 'three/addons/math/Octree.js';
-import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js?v=20261227f';
-import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227f';
-import { MaterialsManager } from '../models/Materials.js?v=20261227f';
-import { FoundationBuilder } from '../models/FoundationBuilder.js?v=20261227f';
-import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js?v=20261227f';
-import { BuildingBuilder } from '../models/BuildingBuilder.js?v=20261227f';
-import { RoofTrussBuilder } from '../models/RoofTrussBuilder.js?v=20261227f';
-import { SurroundingsBuilder } from '../models/SurroundingsBuilder.js?v=20261227f';
-import { HumanAvatar } from './HumanAvatar.js?v=20261227f';
-import { DoorManager } from './DoorManager.js?v=20261227f';
-import { SectionManager } from './SectionManager.js?v=20261227f';
-import { CameraManager } from './CameraManager.js?v=20261227f';
-import { SunAndAtmosphere } from './SunAndAtmosphere.js?v=20261227f';
-import { batchStaticLayer } from './GeometryBatcher.js?v=20261227f';
+import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js?v=20261227g';
+import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227g';
+import { MaterialsManager } from '../models/Materials.js?v=20261227g';
+import { FoundationBuilder } from '../models/FoundationBuilder.js?v=20261227g';
+import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js?v=20261227g';
+import { BuildingBuilder } from '../models/BuildingBuilder.js?v=20261227g';
+import { RoofTrussBuilder } from '../models/RoofTrussBuilder.js?v=20261227g';
+import { SurroundingsBuilder } from '../models/SurroundingsBuilder.js?v=20261227g';
+import { HumanAvatar } from './HumanAvatar.js?v=20261227g';
+import { DoorManager } from './DoorManager.js?v=20261227g';
+import { SectionManager } from './SectionManager.js?v=20261227g';
+import { CameraManager } from './CameraManager.js?v=20261227g';
+import { SunAndAtmosphere } from './SunAndAtmosphere.js?v=20261227g';
+import { batchStaticLayer } from './GeometryBatcher.js?v=20261227g';
 
 export class Viewer {
   constructor(container, labelsContainer, callbacks = {}) {
@@ -490,6 +490,18 @@ export class Viewer {
       this.segBSurroundings.name = 'Surroundings_SegmentB';
       batchStaticLayer(this.segBSurroundings);
       this.surroundingsGroup.add(this.segBSurroundings);
+
+      // Odśwież warstwę wymiarów 3D (w trybie Przebudowy zawiera metryczne wymiary CAD kuchni, WC i wiatrołapu!)
+      if (this.dimensionsGroup) {
+        this.scene.remove(this.dimensionsGroup);
+        this._disposeObjectTree(this.dimensionsGroup);
+      }
+      this.dimensionsGroup = new THREE.Group();
+      this.dimensionsGroup.name = 'Layer_Dimensions';
+      this.surroundingsBuilder.labelAnchors = [];
+      this.surroundingsBuilder.buildArchitecturalDimensions(this.dimensionsGroup, { isRenovation });
+      this.labelAnchors = this.surroundingsBuilder.labelAnchors;
+      this.scene.add(this.dimensionsGroup);
     }
 
     this._rebuildLayerMap();

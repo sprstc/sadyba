@@ -19,6 +19,7 @@
  */
 
 import * as THREE from 'three';
+import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227g';
 
 export class InteriorDesignBuilder {
   constructor(materialsManager) {
@@ -212,95 +213,122 @@ export class InteriorDesignBuilder {
   }
 
   // ==========================================================================
-  // 1. PARTER (POZIOM 0): KUCHNIA + SPIŻARNIA + WC + WIATROŁAP + SALON (A/B) + TARAS
+  // 1. PARTER (POZIOM 0): KUCHNIA + SPIŻARNIE + WYSPA + WC + WIATROŁAP + SALON (1:1 WG CAD!)
   // ==========================================================================
   buildGroundFloorInteriors(group, y0, yCeil, options = {}) {
     const furn = new THREE.Group();
     furn.name = 'InteriorDesign_GroundFloor';
     const layout = options.salonLayout || 'B'; // 'B' (Wypoczynek przy HS, Stół przy oknie hp 90) | 'A' (Bazowy IWO_1.00)
+    const cad = computeGroundRenovationLayout();
+    const k = cad.kitchen;
+    const wc = cad.wc;
+    const v = cad.vestibule;
 
     // ------------------------------------------------------------------------
-    // A. KUCHNIA (TRAKT WSCHODNI: X +2.05..+5.12, Z -5.70..-0.38)
+    // A. KUCHNIA (1:1 WG ŁAŃCUCHÓW WYMIAROWYCH CAD W METRACH!)
     // ------------------------------------------------------------------------
-    // 1. Lodówka dwuskrzydłowa wolnostojąca: STOI NA ŚCIANIE WSCHODNIEJ WC (X: +2.11..+2.83, Z: -2.06..-1.14),
-    //    FRONTEM NA WSCHÓD (+X, w stronę zlewu i okna), w 100% WYRÓWNANA z północną ścianką WC (Z = -2.08)!
-    //    Usunięta szafka 44 cm (czerwony X na IWO_1.00) -> brak narożnika przy toalecie i szerokie wejście do kuchni!
-    this._addBox(furn, 0.72, 1.98, 0.92, 2.47, y0 + 1.03, -1.60, this.mats.chromeMetal, true, true);
-    this._addBox(furn, 0.02, 1.92, 0.014, 2.835, y0 + 1.03, -1.60, this.mats.hsFrameDark, false); // pionowy podział 2 skrzydeł (front +X)
+    // 1. Mini spiżarnia w narożniku SE (szer. 1.28 m × głęb. 0.80 m, drzwi z uchwytem mosiężnym od północy)
+    this._addBox(furn, k.miniPantry.sx, 2.40, k.miniPantry.sz, k.miniPantry.cx, y0 + 1.24, k.miniPantry.cz, this.mats.cashmereCabinet, true, true);
+    this._addBox(furn, 0.02, 1.98, 0.02, k.miniPantry.xMin + 0.08, y0 + 1.15, k.miniPantry.zMin - 0.015, this.mats.brushedBrass, false);
+
+    // 2. Słupek P/M (piekarnik + wbudowana mikrofala, szer. 0.60 m)
+    this._addBox(furn, k.pmColumn.sx, 2.40, k.pmColumn.sz, k.pmColumn.cx, y0 + 1.24, k.pmColumn.cz, this.mats.cashmereCabinet, true, true);
+    this._addBox(furn, 0.54, 0.56, 0.03, k.pmColumn.cx, y0 + 1.16, k.pmColumn.zMin - 0.015, this.mats.hsFrameDark, false); // piekarnik
+    this._addBox(furn, 0.54, 0.36, 0.03, k.pmColumn.cx, y0 + 1.66, k.pmColumn.zMin - 0.015, this.mats.hsFrameDark, false); // mikrofala
+
+    // 3. Wąski wysoki słupek cargo / zabudowa (szer. 0.38 m)
+    this._addBox(furn, k.cargoColumn.sx, 2.40, k.cargoColumn.sz, k.cargoColumn.cx, y0 + 1.24, k.cargoColumn.cz, this.mats.cashmereCabinet, true, true);
+    this._addBox(furn, 0.018, 0.65, 0.02, k.cargoColumn.cx + 0.12, y0 + 1.22, k.cargoColumn.zMin - 0.015, this.mats.brushedBrass, false);
+
+    // 4. Ciąg zachodni przy ścianie WC (głęb. 0.60 m): magic corner 100 cm + szafka 44 cm + lodówka side-by-side 101 cm!
+    // Magic corner (1.00 m wzdłuż Z, zabudowa pełna z blatem / wysoką szafką)
+    this._addBox(furn, k.magicCorner.sx, 0.88, k.magicCorner.sz, k.magicCorner.cx, y0 + 0.48, k.magicCorner.cz, this.mats.cashmereCabinet, true, true);
+    this._addBox(furn, k.magicCorner.sx + 0.02, 0.04, k.magicCorner.sz + 0.02, k.magicCorner.cx + 0.01, y0 + 0.94, k.magicCorner.cz, this.mats.stoneCounter, true);
+    this._addBox(furn, k.magicCorner.sx, 0.84, k.magicCorner.sz, k.magicCorner.cx, y0 + 2.02, k.magicCorner.cz, this.mats.cashmereCabinet, true);
+
+    // Szafka 44 cm (0.60 × 0.44 m – łącznik między magic corner a lodówką)
+    this._addBox(furn, k.cabinet44.sx, 0.88, k.cabinet44.sz, k.cabinet44.cx, y0 + 0.48, k.cabinet44.cz, this.mats.cashmereCabinet, true, true);
+    this._addBox(furn, k.cabinet44.sx + 0.02, 0.04, k.cabinet44.sz, k.cabinet44.cx + 0.01, y0 + 0.94, k.cabinet44.cz, this.mats.stoneCounter, true);
+    this._addBox(furn, k.cabinet44.sx, 0.84, k.cabinet44.sz, k.cabinet44.cx, y0 + 2.02, k.cabinet44.cz, this.mats.cashmereCabinet, true);
+
+    // Wolnostojąca lodówka dwuskrzydłowa side-by-side (szer. 1.01 m × głęb. 0.72 m, frontem na wschód +X)
+    this._addBox(furn, k.fridge.sx, 1.98, k.fridge.sz, k.fridge.cx, y0 + 1.03, k.fridge.cz, this.mats.chromeMetal, true, true);
+    this._addBox(furn, 0.02, 1.92, 0.014, k.fridge.xMax + 0.006, y0 + 1.03, k.fridge.cz, this.mats.hsFrameDark, false);
     for (const dz of [-0.065, 0.065]) {
-      this._addBox(furn, 0.03, 0.56, 0.018, 2.845, y0 + 1.15, -1.60 + dz, this.mats.brushedBrass, false);
+      this._addBox(furn, 0.028, 0.58, 0.018, k.fridge.xMax + 0.018, y0 + 1.15, k.fridge.cz + dz, this.mats.brushedBrass, false);
     }
-    // Zabudowa wyrównująca narożnik za lodówką przy ścianie południowej (X: +2.11..+2.83, Z: -1.12..-0.40)
-    this._addBox(furn, 0.72, 2.38, 0.72, 2.47, y0 + 1.23, -0.76, this.mats.cashmereCabinet, true, true);
 
-    // 2. Słupek PM (piekarnik + ukryta mikrofala) + szafka śniadaniowa (ekspres + Thermomix) wzdłuż ściany południowej!
-    this._addBox(furn, 0.65, 2.38, 0.65, 3.17, y0 + 1.23, -0.74, this.mats.cashmereCabinet, true, true);
-    this._addBox(furn, 0.58, 0.56, 0.04, 3.17, y0 + 1.22, -1.07, this.mats.hsFrameDark, false); // piekarnik
-    // Szafka śniadaniowa z wnęką na ekspres do kawy i Thermomix (X = +3.88)
-    this._addBox(furn, 0.72, 0.88, 0.65, 3.88, y0 + 0.48, -0.74, this.mats.cashmereCabinet, true, true);
-    this._addBox(furn, 0.74, 0.04, 0.67, 3.88, y0 + 0.94, -0.74, this.mats.stoneCounter, true);
-    this._addBox(furn, 0.72, 0.82, 0.65, 3.88, y0 + 2.02, -0.74, this.mats.cashmereCabinet, true);
-    this._addBox(furn, 0.64, 0.015, 0.04, 3.88, y0 + 1.60, -0.95, this.mats.ledWarmGlow, false); // LED wnęki
-    this._addBox(furn, 0.24, 0.34, 0.28, 3.72, y0 + 1.13, -0.78, this.mats.hsFrameDark, true); // ekspres
-    const tmx = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.28, 12), this.mats.vaillantWhite);
-    tmx.position.set(4.04, y0 + 1.10, -0.78);
-    furn.add(tmx);
-
-    // 3. Spiżarnia narożna (zamiast magic cornera!) w narożniku SE (X +4.26..+5.12, Z -1.20..-0.40)
-    this._addBox(furn, 0.84, 2.38, 0.80, 4.68, y0 + 1.23, -0.80, this.mats.cashmereCabinet, true, true);
-    this._addBox(furn, 0.02, 1.95, 0.02, 4.25, y0 + 1.15, -0.92, this.mats.brushedBrass, false);
-
-    // 4. Ciąg roboczy wzdłuż ściany wschodniej (szuflady 90 cm + kamienny blat + szeroki zlew 80 cm + płyta indukcyjna)
-    this._addBox(furn, 0.62, 0.88, 4.42, 4.79, y0 + 0.48, -3.45, this.mats.cashmereCabinet, true, true);
-    this._addBox(furn, 0.66, 0.04, 4.46, 4.77, y0 + 0.94, -3.45, this.mats.stoneCounter, true);
-    // Podziały ergonomicznych szuflad 90 cm
-    for (const zLine of [-1.70, -2.60, -3.50, -4.40, -5.30]) {
-      this._addBox(furn, 0.015, 0.84, 0.012, 4.475, y0 + 0.48, zLine, this.mats.darkWalnut, false);
+    // 5. Ciąg roboczy wschodni (głęb. dokładnie 0.60 m: X +4.52..+5.12 m, moduły 60 cm!)
+    this._addBox(furn, k.eastCounter.sx, 0.88, k.eastCounter.sz, k.eastCounter.cx, y0 + 0.48, k.eastCounter.cz, this.mats.cashmereCabinet, true, true);
+    this._addBox(furn, k.eastCounter.sx + 0.02, 0.04, k.eastCounter.sz, k.eastCounter.cx - 0.01, y0 + 0.94, k.eastCounter.cz, this.mats.stoneCounter, true);
+    // Podziały modułów 60 cm od mini spiżarni (-1.18 m) w kierunku północy
+    for (let zMod = k.eastCounter.zMax - 0.60; zMod > k.eastCounter.zMin + 0.10; zMod -= 0.60) {
+      this._addBox(furn, 0.014, 0.84, 0.012, k.eastCounter.xMin - 0.005, y0 + 0.48, zMod, this.mats.darkWalnut, false);
     }
-    // Szeroki 1-komorowy zlew podokienny (80 cm!) z baterią mosiężną (pod oknem wschodnim)
-    this._addBox(furn, 0.48, 0.02, 0.78, 4.76, y0 + 0.965, -2.55, this.mats.hsFrameDark, false);
+
+    // Zlew jednokomorowy (moduł 60 cm przy Z = -2.08 m) z baterią mosiężną
+    this._addBox(furn, 0.46, 0.02, 0.56, k.eastCounter.cx, y0 + 0.965, k.sinkZ, this.mats.hsFrameDark, false);
     const tapStem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.30, 8), this.mats.brushedBrass);
-    tapStem.position.set(4.96, y0 + 1.11, -2.55);
+    tapStem.position.set(k.eastCounter.xMax - 0.14, y0 + 1.11, k.sinkZ);
     const tapSpout = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.02), this.mats.brushedBrass);
-    tapSpout.position.set(4.87, y0 + 1.25, -2.55);
+    tapSpout.position.set(k.eastCounter.xMax - 0.23, y0 + 1.25, k.sinkZ);
     furn.add(tapStem, tapSpout);
 
-    // Płyta indukcyjna w strefie północno-wschodniej (Z = -4.75)
-    this._addBox(furn, 0.52, 0.015, 0.76, 4.76, y0 + 0.968, -4.75, this.mats.hsFrameDark, false);
+    // Płyta indukcyjna (60 cm przy Z = -4.68 m) + górna szafka z ukrytym okapem (przerywana linia na CAD)
+    this._addBox(furn, 0.50, 0.015, 0.62, k.eastCounter.cx, y0 + 0.968, k.cooktopZ, this.mats.hsFrameDark, false);
+    this._addBox(furn, 0.36, 0.78, 1.50, k.eastCounter.xMax - 0.18, y0 + 2.04, -4.90, this.mats.cashmereCabinet, true);
 
-    // 5. Wyspa kuchenna 200 cm z ryflowanym frontem, wysuniętym blatem kamiennym i 3+1 hokerami!
-    // Podstawa wyspy (X: +2.72..+3.32, Z: -5.15..-3.35), blat wysunięty na południe do -3.00 na 4. chowany hoker!
-    this._addBox(furn, 0.60, 0.88, 1.80, 3.02, y0 + 0.48, -4.25, this.mats.flutedOak, true, true);
-    this._addBox(furn, 1.00, 0.045, 2.20, 2.88, y0 + 0.945, -4.10, this.mats.stoneCounter, true);
-    this._addContactShadow(furn, 2.95, y0, -4.15, 1.25, 2.30);
+    // 6. Wyspa kuchenna 200×90 cm (60 cm baza + 30 cm nawis) DOSUNIĘTA DO ŚCIANY PÓŁNOCNEJ pod oknem 150×150!
+    // Przejście wschodnie: dokładnie 1.36 m | Przejście zachodnie: 0.90 m | Przejście do WC: 0.94 m!
+    this._addBox(furn, k.islandBase.sx, 0.88, k.islandBase.sz, k.islandBase.cx, y0 + 0.48, k.islandBase.cz, this.mats.flutedOak, true, true);
+    this._addBox(furn, k.islandTop.sx, 0.045, k.islandTop.sz, k.islandTop.cx, y0 + 0.945, k.islandTop.cz, this.mats.stoneCounter, true);
+    // Podział 3 modułów szafek wyspy (po ~67 cm) od strony kuchni (+X)
+    for (const zDiv of [k.islandBase.zMin + 0.67, k.islandBase.zMin + 1.33]) {
+      this._addBox(furn, 0.015, 0.84, 0.012, k.islandBase.xMax + 0.005, y0 + 0.48, zDiv, this.mats.darkWalnut, false);
+    }
+    this._addContactShadow(furn, k.islandTop.cx, y0, k.islandTop.cz, k.islandTop.sx + 0.25, k.islandTop.sz + 0.10);
 
-    // 3 hokery wzdłuż zachodniej krawędzi wyspy + 4. hoker chowany pod wysuniętym południowym blatem!
-    this._addBarstool(furn, 2.42, y0, -4.80, false);
-    this._addBarstool(furn, 2.42, y0, -4.20, false);
-    this._addBarstool(furn, 2.42, y0, -3.60, false);
-    this._addBarstool(furn, 2.98, y0, -3.16, true); // 4. krzesło chowane pod wysuniętym blatem!
+    // Dokładnie 3 hokery wzdłuż zachodniego nawisu 30 cm (bez 4. krzesła od południa – wg CAD!)
+    const stoolX = k.islandTop.xMin + 0.08;
+    for (const frac of [0.18, 0.50, 0.82]) {
+      this._addBarstool(furn, stoolX, y0, k.islandTop.zMin + k.islandTop.sz * frac, false);
+    }
 
     // Lampa liniowa nad wyspą
-    this._addPendantLamp(furn, 2.92, yCeil, -4.10, 0.78, true);
+    this._addPendantLamp(furn, k.islandTop.cx, yCeil, k.islandTop.cz, 0.78, true);
 
     // ------------------------------------------------------------------------
-    // B. TOALETA GOŚCINNA PARTERU (X +1.08..+2.05, Z -2.08..-0.38 – wyrównana z lodówką!)
+    // B. POWIĘKSZONA ŁAZIENKA / WC PARTERU (1.10 × 2.26 m w świetle – wg CAD!)
     // ------------------------------------------------------------------------
-    this._addBox(furn, 0.38, 0.42, 0.52, 1.56, y0 + 0.25, -0.74, this.mats.vaillantWhite, true, true); // miska WC
-    this._addBox(furn, 0.52, 1.12, 0.16, 1.56, y0 + 0.60, -0.48, this.mats.cashmereCabinet, true); // zabudowa stelaża
-    this._addBox(furn, 0.25, 0.72, 0.60, 1.86, y0 + 0.42, -1.42, this.mats.darkWalnut, true); // szafka umywalkowa 60×25
-    this._addBox(furn, 0.22, 0.12, 0.42, 1.86, y0 + 0.84, -1.42, this.mats.vaillantWhite, true);
-    this._addBox(furn, 0.02, 0.82, 0.56, 1.98, y0 + 1.48, -1.42, this.mats.mirrorGlass, false);
+    this._addBox(furn, wc.frame.sx, 1.12, wc.frame.sz, wc.frame.cx, y0 + 0.60, wc.frame.cz, this.mats.cashmereCabinet, true); // zabudowa stelaża 20 cm
+    this._addBox(furn, 0.38, 0.42, 0.54, wc.interior.cx, y0 + 0.25, wc.frame.zMin - 0.27, this.mats.vaillantWhite, true, true); // miska WC
+    // Szafka umywalkowa 60×30 cm na ścianie wschodniej WC + lustro
+    this._addBox(furn, wc.sink.sx, 0.74, wc.sink.sz, wc.sink.cx, y0 + 0.41, wc.sink.cz, this.mats.darkWalnut, true, true);
+    this._addBox(furn, 0.24, 0.12, 0.48, wc.sink.cx, y0 + 0.84, wc.sink.cz, this.mats.vaillantWhite, true);
+    this._addBox(furn, 0.02, 0.88, 0.56, wc.interior.xMax - 0.015, y0 + 1.50, wc.sink.cz, this.mats.mirrorGlass, false);
 
     // ------------------------------------------------------------------------
-    // C. PRZEBUDOWANY WIATROŁAP (ciągła szafa + siedzisko + konsola + lustro)
+    // C. PRZEBUDOWANY WIATROŁAP (80 | 38 | 167 cm – wg CAD!)
     // ------------------------------------------------------------------------
-    this._addBox(furn, 0.58, 2.48, 1.78, -0.08, y0 + 1.28, -6.18, this.mats.cashmereCabinet, true, true); // ciągła szafa 60 cm
-    // Siedzisko tapicerowane (40×80) przy ściance wschodniej + konsola (80×30) z lustrem pod oknem północnym
-    this._addBox(furn, 0.42, 0.44, 0.82, 1.12, y0 + 0.26, -5.68, this.mats.boucleBeige, true, true);
-    this._addBox(furn, 0.82, 0.04, 0.32, 0.62, y0 + 0.80, -6.92, this.mats.darkWalnut, true);
-    this._addBox(furn, 0.74, 0.76, 0.03, 0.62, y0 + 0.40, -6.92, this.mats.hsFrameDark, false);
-    this._addBox(furn, 0.58, 0.92, 0.02, 1.32, y0 + 1.42, -5.68, this.mats.mirrorGlass, false);
+    // 1. Zewnętrzna 3-drzwiowa szafa 60×167 cm na ścianie zachodniej
+    this._addBox(furn, v.wardrobeOuter.sx, 2.52, v.wardrobeOuter.sz, v.wardrobeOuter.cx, y0 + 1.30, v.wardrobeOuter.cz, this.mats.cashmereCabinet, true, true);
+    for (const frac of [0.33, 0.67]) {
+      this._addBox(furn, 0.014, 2.46, 0.014, v.wardrobeOuter.xMax + 0.006, y0 + 1.30, v.wardrobeOuter.zMin + v.wardrobeOuter.sz * frac, this.mats.darkWalnut, false);
+    }
+    // 2. Wewnętrzna szafa 60×80 cm po zachodniej stronie wnęki (oddzielona filarem nośnym 38 cm!)
+    this._addBox(furn, v.wardrobeInner.sx, 2.52, v.wardrobeInner.sz, v.wardrobeInner.cx, y0 + 1.30, v.wardrobeInner.cz, this.mats.cashmereCabinet, true, true);
+    // 3. Siedzisko tapicerowane 40×80 cm we wnęce wschodniej (z pionowymi lamelami dębowymi na plecach)
+    this._addBox(furn, v.bench.sx, 0.44, v.bench.sz, v.bench.cx, y0 + 0.26, v.bench.cz, this.mats.boucleBeige, true, true);
+    this._addBox(furn, 0.03, 1.85, v.bench.sz - 0.04, v.bench.xMax - 0.02, y0 + 1.40, v.bench.cz, this.mats.flutedOak, false);
+    // 4. Konsola 80×30 cm pod oknem w ścianie północnej (okno za konsolą bez przesłaniania lustrem!)
+    this._addBox(furn, v.console.sx, 0.04, v.console.sz, v.console.cx, y0 + 0.80, v.console.cz, this.mats.darkWalnut, true, true);
+    for (const dx of [-v.console.sx * 0.44, v.console.sx * 0.44]) {
+      this._addBox(furn, 0.025, 0.76, v.console.sz - 0.04, v.console.cx + dx, y0 + 0.40, v.console.cz, this.mats.hsFrameDark, false);
+    }
+    // Dekoracyjna misa / wazon na konsoli (nie zasłania światła z okna za konsolą)
+    const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 0.045, 16), this.mats.brushedBrass);
+    tray.position.set(v.console.cx - 0.16, y0 + 0.84, v.console.cz);
+    furn.add(tray);
 
     // ------------------------------------------------------------------------
     // D. SALON + JADALNIA (TRAKT ZACHODNI + DAWNA WERANDA + OKNO HS 432×240)
