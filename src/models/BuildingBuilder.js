@@ -188,7 +188,7 @@ export class BuildingBuilder {
     }
 
     // Ściana zewnętrzna WSCHODNIA (od ulicy frontowej, X = +5.50 m)
-    // UWAGA KONSERWATORSKA: Okna frontowe od ulicy (152×150 oraz 90×150 cm) ZACHOWANE BEZ ZMIAN!
+    // UWAGA KONSERWATORSKA: Wszystkie okna frontowe od ulicy są wąskie jednoskrzydłowe (90×150 cm)!
     this._buildWall(group, {
       axis: 'Z',
       fixedCoord: xFront - tExt * 0.5,
@@ -199,8 +199,8 @@ export class BuildingBuilder {
       yTop: y1,
       material: this.mats.facadePlaster,
       openings: [
-        { cMin: -4.85, cMax: -3.33, yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window2' },
-        { cMin: -1.95, cMax: -1.05, yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window2' },
+        { cMin: -4.53, cMax: -3.63, yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window1' },
+        { cMin: -1.95, cMax: -1.05, yMin: y0 + 0.85, yMax: y0 + 2.35, type: 'window1' },
       ],
     });
 
@@ -737,7 +737,7 @@ export class BuildingBuilder {
     }
 
     // Ściana zewnętrzna WSCHODNIA I piętra (od ulicy frontowej)
-    // UWAGA KONSERWATORSKA: Okna frontowe od ulicy (155×155 oraz 90×155 cm) ZACHOWANE BEZ ZMIAN!
+    // UWAGA KONSERWATORSKA: Wszystkie okna frontowe od ulicy są wąskie jednoskrzydłowe (90×155 cm)!
     this._buildWall(group, {
       axis: 'Z',
       fixedCoord: xFront - tExt * 0.5,
@@ -748,8 +748,8 @@ export class BuildingBuilder {
       yTop: y1,
       material: this.mats.facadePlaster,
       openings: [
-        { cMin: -4.85, cMax: -3.30, yMin: y0 + 0.78, yMax: y0 + 2.33, type: 'window2' },
-        { cMin: -1.95, cMax: -1.05, yMin: y0 + 0.78, yMax: y0 + 2.33, type: 'window2' },
+        { cMin: -4.53, cMax: -3.63, yMin: y0 + 0.78, yMax: y0 + 2.33, type: 'window1' },
+        { cMin: -1.95, cMax: -1.05, yMin: y0 + 0.78, yMax: y0 + 2.33, type: 'window1' },
       ],
     });
 
@@ -2229,7 +2229,7 @@ export class BuildingBuilder {
       joinery.rotation.y = Math.PI * 0.5;
     }
 
-    if (op.type === 'window2' || op.type === 'window3') {
+    if (op.type === 'window1' || op.type === 'window2' || op.type === 'window3') {
       joinery.userData.isWindowCollider = true;
     }
 
@@ -2242,8 +2242,8 @@ export class BuildingBuilder {
       });
     };
 
-    if (op.type === 'window2' || op.type === 'window3') {
-      const panes = op.type === 'window3' ? 3 : 2;
+    if (op.type === 'window1' || op.type === 'window2' || op.type === 'window3') {
+      const panes = op.type === 'window3' ? 3 : op.type === 'window2' ? 2 : 1;
       const frameT = 0.055;
       const depth = 0.09;
 
