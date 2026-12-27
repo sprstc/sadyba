@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0F172A">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Spotkanie – Wyburzenia (Segment B – Sadyba)</title>
+  <style>
+    :root {
+      --bg: #F1F5F9;
+      --card: #FFFFFF;
+      --ink: #0F172A;
+      --muted: #475569;
+      --line: #CBD5E1;
+      --line-soft: #E2E8F0;
+      --navy: #0F172A;
+      --navy-2: #1E293B;
+      --blue: #1D4ED8;
+      --green: #15803D;
+      --green-bg: #DCFCE7;
+      --amber: #B45309;
+      --amber-bg: #FEF3C7;
+      --red: #B91C1C;
+      --red-bg: #FEE2E2;
+      --slate-bg: #E2E8F0;
+      --radius: 16px;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overscroll-behavior-y: contain;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+    }
+
+    /* TOP BAR */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--navy);
+      color: #FFFFFF;
+      padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.2);
+    }
+
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: #CBD5E1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .pill-done {
+      background: rgba(34, 197, 94, 0.22);
+      color: #86EFAC;
+      border: 1px solid rgba(134, 239, 172, 0.35);
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-weight: 600;
+      font-size: 11px;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .top-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.1);
+      color: #FFFFFF;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .top-btn:active {
+      background: rgba(255, 255, 255, 0.24);
+      transform: scale(0.97);
+    }
+
+    .top-btn-accent {
+      background: #2563EB;
+      border-color: #3B82F6;
+    }
+
+    .progress-track {
+      margin-top: 9px;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 5%;
+      background: linear-gradient(90deg, #38BDF8, #22C55E);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    /* MAIN CARD AREA */
+    .main {
+      flex: 1;
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 12px 12px calc(86px + env(safe-area-inset-bottom));
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      border: 1px solid var(--line-soft);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      touch-action: pan-y;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .badge-cat {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .badge-prio {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .prio-crit {
+      background: var(--red-bg);
+      color: var(--red);
+      border: 1px solid #FECACA;
+    }
+
+    .prio-imp {
+      background: var(--amber-bg);
+      color: var(--amber);
+      border: 1px solid #FDE68A;
+    }
+
+    .prio-info {
+      background: #E0E7FF;
+      color: #3730A3;
+      border: 1px solid #C7D2FE;
+    }
+
+    .item-title {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.25;
+      font-weight: 800;
+      color: var(--ink);
+      letter-spacing: -0.015em;
+    }
+
+    .block-label {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .ask-list {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 15px;
+      line-height: 1.45;
+      color: #1E293B;
+    }
+
+    .ref-box {
+      background: #EFF6FF;
+      border: 1px solid #BFDBFE;
+      border-left: 4px solid #2563EB;
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 14px;
+      line-height: 1.42;
+      color: #1E3A8A;
+    }
+
+    .ref-box strong {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #1D4ED8;
+      margin-bottom: 3px;
+    }
+
+    /* STATUS BUTTONS */
+    .status-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+
+    .status-btn {
+      appearance: none;
+      border: 1.5px solid var(--line);
+      background: #F8FAFC;
+      color: #334155;
+      border-radius: 12px;
+      padding: 10px 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+      line-height: 1.2;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+
+    .status-btn:active {
+      transform: scale(0.97);
+    }
+
+    .status-btn.active-todo {
+      background: #E2E8F0;
+      border-color: #64748B;
+      color: #0F172A;
+    }
+
+    .status-btn.active-done {
+      background: var(--green-bg);
+      border-color: var(--green);
+      color: #14532D;
+    }
+
+    .status-btn.active-issue {
+      background: var(--amber-bg);
+      border-color: var(--amber);
+      color: #78350F;
+    }
+
+    /* NOTES */
+    .save-hint {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--green);
+      text-transform: none;
+      letter-spacing: 0;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .save-hint.visible {
+      opacity: 1;
+    }
+
+    .notes-input {
+      width: 100%;
+      min-height: 132px;
+      resize: vertical;
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      font-family: inherit;
+      font-size: 16px; /* Prevents iOS Safari auto-zoom */
+      line-height: 1.45;
+      color: var(--ink);
+      background: #FFFBEB;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .notes-input:focus {
+      border-color: #2563EB;
+      background: #FFFFFF;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    .notes-input::placeholder {
+      color: #94A3B8;
+    }
+
+    .swipe-hint {
+      text-align: center;
+      font-size: 11px;
+      color: #64748B;
+      margin-top: 10px;
+    }
+
+    /* BOTTOM NAV */
+    .bottombar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--line);
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    }
+
+    .bottombar-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 10px;
+    }
+
+    .nav-btn {
+      appearance: none;
+      border: 0;
+      border-radius: 12px;
+      padding: 14px 12px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .nav-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .nav-prev {
+      background: #E2E8F0;
+      color: #0F172A;
+    }
+
+    .nav-next {
+      background: var(--navy);
+      color: #FFFFFF;
+    }
+
+    .nav-summary {
+      background: var(--green);
+      color: #FFFFFF;
+    }
+
+    /* MODALS */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(15, 23, 42, 0.58);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 680px;
+      max-height: 90dvh;
+      background: #FFFFFF;
+      border-radius: 20px 20px 0 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.25);
+    }
+
+    .modal-head {
+      padding: 14px 16px;
+      background: var(--navy);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .modal-close {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .modal-body {
+      padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* LIST ITEMS */
+    .list-item {
+      width: 100%;
+      appearance: none;
+      text-align: left;
+      background: #F8FAFC;
+      border: 1px solid var(--line-soft);
+      border-radius: 12px;
+      padding: 11px 12px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+      color: var(--ink);
+    }
+
+    .list-item.current {
+      border-color: #2563EB;
+      background: #EFF6FF;
+    }
+
+    .list-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: #E2E8F0;
+      color: #0F172A;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .list-num.st-done {
+      background: var(--green);
+      color: #FFFFFF;
+    }
+
+    .list-num.st-issue {
+      background: var(--amber);
+      color: #FFFFFF;
+    }
+
+    .list-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .list-title {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .list-meta {
+      margin-top: 3px;
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .list-note-dot {
+      color: #1D4ED8;
+      font-weight: 700;
+    }
+
+    /* CHEAT SHEET TABLE */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .kpi-card {
+      border: 1px solid var(--line-soft);
+      border-radius: 12px;
+      padding: 10px;
+      background: #F8FAFC;
+    }
+
+    .kpi-card.green {
+      background: #F0FDF4;
+      border-color: #BBF7D0;
+    }
+
+    .kpi-card.blue {
+      background: #EFF6FF;
+      border-color: #BFDBFE;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .kpi-val {
+      font-size: 17px;
+      font-weight: 800;
+      margin-top: 3px;
+      color: var(--ink);
+    }
+
+    .rate-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .rate-table th,
+    .rate-table td {
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--line-soft);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .rate-table th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+      background: #F8FAFC;
+    }
+
+    .rate-table td.num,
+    .rate-table th.num {
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rate-table tr.total-row td {
+      font-weight: 800;
+      background: #F1F5F9;
+      border-top: 2px solid var(--line);
+    }
+
+    .alert-note {
+      background: #FEF3C7;
+      border: 1px solid #FDE68A;
+      color: #78350F;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+
+    /* EXPORT */
+    .export-preview {
+      width: 100%;
+      min-height: 240px;
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--ink);
+      background: #F8FAFC;
+      white-space: pre-wrap;
+    }
+
+    .export-actions {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .act-btn {
+      appearance: none;
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .act-btn:active {
+      transform: scale(0.98);
+    }
+
+    .act-primary { background: #2563EB; color: #FFFFFF; }
+    .act-green { background: #15803D; color: #FFFFFF; }
+    .act-slate { background: #E2E8F0; color: #0F172A; }
+    .act-danger { background: #FEE2E2; color: #991B1B; border: 1px solid #FECACA; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(82px + env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(16px);
+      background: #0F172A;
+      color: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 80;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <div class="brand-title">Spotkanie – Wyburzenia</div>
+        <div class="brand-sub">
+          <span id="counter-text">Punkt 1 / 20</span>
+          <span class="pill-done" id="done-pill">Ustalono: 0/20</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="top-btn" id="btn-list">Lista</button>
+        <button type="button" class="top-btn" id="btn-rates">Stawki</button>
+        <button type="button" class="top-btn top-btn-accent" id="btn-export">Eksport</button>
+      </div>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+  </header>
+
+  <main class="main">
+    <article class="card" id="card">
+      <div class="badges">
+        <span class="badge-cat" id="cat-badge">Sekcja</span>
+        <span class="badge-prio" id="prio-badge">KRYTYCZNE</span>
+      </div>
+
+      <h1 class="item-title" id="item-title"></h1>
+
+      <div>
+        <div class="block-label">O co zapytać / co potwierdzić</div>
+        <ul class="ask-list" id="ask-list"></ul>
+      </div>
+
+      <div class="ref-box">
+        <strong>Punkt odniesienia / Cel</strong>
+        <span id="ref-text"></span>
+      </div>
+
+      <div>
+        <div class="block-label">Status punktu</div>
+        <div class="status-group">
+          <button type="button" class="status-btn" data-status="todo">Do omówienia</button>
+          <button type="button" class="status-btn" data-status="done">Ustalono ✓</button>
+          <button type="button" class="status-btn" data-status="issue">Wątpliwość !</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="block-label">
+          <span>Twoje notatki ze spotkania</span>
+          <span class="save-hint" id="save-hint">Zapisano w telefonie ✓</span>
+        </div>
+        <textarea
+          id="notes-input"
+          class="notes-input"
+          placeholder="Zapisz ustalenia, kwotę, termin lub komentarz wykonawcy…"
+        ></textarea>
+      </div>
+    </article>
+
+    <div class="swipe-hint">Możesz też przesuwać kartę palcem w lewo / prawo. Dane zapisują się lokalnie offline.</div>
+  </main>
+
+  <nav class="bottombar">
+    <div class="bottombar-inner">
+      <button type="button" class="nav-btn nav-prev" id="btn-prev">← Poprzedni</button>
+      <button type="button" class="nav-btn nav-next" id="btn-next">Następny →</button>
+    </div>
+  </nav>
+
+  <!-- MODAL: LISTA -->
+  <div class="modal-backdrop" id="modal-list" role="dialog" aria-modal="true" aria-label="Lista punktów">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 class="modal-title">Wszystkie punkty (20)</h2>
+        <button type="button" class="modal-close" data-close="modal-list">Zamknij</button>
+      </div>
+      <div class="modal-body" id="list-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: STAWKI -->
+  <div class="modal-backdrop" id="modal-rates" role="dialog" aria-modal="true" aria-label="Ściągawka stawek">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 class="modal-title">Ściągawka stawek (netto)</h2>
+        <button type="button" class="modal-close" data-close="modal-rates">Zamknij</button>
+      </div>
+      <div class="modal-body">
+        <div class="kpi-grid">
+          <div class="kpi-card green">
+            <div class="kpi-label">Oferta 22.12 (nominalnie)</div>
+            <div class="kpi-val">83 583 zł</div>
+          </div>
+          <div class="kpi-card blue">
+            <div class="kpi-label">Po doliczeniu RB + poz. 13</div>
+            <div class="kpi-val">~92 083 zł</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Średnia rynkowa (Wawa)</div>
+            <div class="kpi-val">117 315 zł</div>
+          </div>
+          <div class="kpi-card green">
+            <div class="kpi-label">Cel po optymalizacji</div>
+            <div class="kpi-val">~78–84 tys. zł</div>
+          </div>
+        </div>
+
+        <div class="alert-note">
+          <strong>Strategia:</strong> Nie ujawniaj wyceny Oferty 1 (~141,5 tys. zł netto). Celem rozmowy jest utrzymanie stawek jednostkowych z 22.12 na piśmie, uzupełnienie poz. 13 i zlikwidowanie furtek do dopłat.
+        </div>
+
+        <table class="rate-table">
+          <thead>
+            <tr>
+              <th>Poz.</th>
+              <th>Zakres</th>
+              <th class="num">Oferta 22.12</th>
+              <th class="num">Rynek</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>Tynki sufitowe (170 m²)</td><td class="num">46 zł/m²</td><td class="num">70 zł/m²</td></tr>
+            <tr><td>2</td><td>Tynki ścienne (516 m²)</td><td class="num">38 zł/m²</td><td class="num">52 zł/m²</td></tr>
+            <tr><td>3</td><td>Podłogi 0/+1/+2 (170 m²)</td><td class="num">65 zł/m²</td><td class="num">110 zł/m²</td></tr>
+            <tr><td>4</td><td>Beton piwnica 17 cm (59 m²)</td><td class="num">50 zł/m²</td><td class="num">105 zł/m²</td></tr>
+            <tr><td>5</td><td>Wykop ręczny (17,7 m³)</td><td class="num">150 zł/m³</td><td class="num">240 zł/m³</td></tr>
+            <tr><td>6</td><td>Ścianki cegła 12 cm (50 m²)</td><td class="num">70 zł/m²</td><td class="num">120 zł/m²</td></tr>
+            <tr><td>7</td><td>Demontaż wod-kan</td><td class="num">2 000 zł</td><td class="num">2 000 zł</td></tr>
+            <tr><td>8</td><td>Demontaż C.O. + grzejniki</td><td class="num">3 000 zł</td><td class="num">4 000 zł</td></tr>
+            <tr><td>9</td><td>Demontaż kanalizacji</td><td class="num">2 000 zł</td><td class="num">2 000 zł</td></tr>
+            <tr><td>10</td><td>Demontaż elektryki</td><td class="num">2 000 zł</td><td class="num">2 500 zł</td></tr>
+            <tr><td>11</td><td>Zasilanie RB (elektryk SEP)</td><td class="num">poza zakresem</td><td class="num">2 300 zł</td></tr>
+            <tr><td>12</td><td>Schody żelbetowe z lastryko</td><td class="num">5 000 zł</td><td class="num">4 200 zł*</td></tr>
+            <tr><td>13</td><td>Drzwi, szafy, boazeria, glazura</td><td class="num">pominięte!</td><td class="num">6 200 zł</td></tr>
+            <tr><td>KP-7</td><td>Kontenery (~22 szt.)</td><td class="num">800 / 900 / 1 000 zł</td><td class="num">920 zł śr.</td></tr>
+            <tr class="total-row"><td colspan="2">Suma netto (z oferty / 1:1)</td><td class="num">83 583 zł</td><td class="num">117 315 zł</td></tr>
+          </tbody>
+        </table>
+        <div style="font-size:11.5px;color:#475569;">* Za wszystkie 3 biegi wewnętrzne z monolitycznego żelbetu rynkowa cena w Warszawie to ok. 7,5–11 tys. zł — wpisz liczbę biegów do umowy!</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EKSPORT -->
+  <div class="modal-backdrop" id="modal-export" role="dialog" aria-modal="true" aria-label="Eksport notatek">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 class="modal-title">Podsumowanie i eksport</h2>
+        <button type="button" class="modal-close" data-close="modal-export">Zamknij</button>
+      </div>
+      <div class="modal-body">
+        <div class="export-actions">
+          <button type="button" class="act-btn act-primary" id="btn-copy">Kopiuj wszystko</button>
+          <button type="button" class="act-btn act-green" id="btn-share">Udostępnij</button>
+          <button type="button" class="act-btn act-slate" id="btn-download">Pobierz .txt</button>
+          <button type="button" class="act-btn act-danger" id="btn-reset">Resetuj notatki</button>
+        </div>
+        <textarea readonly class="export-preview" id="export-preview"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const STORAGE_KEY = "sadyba_spotkanie_notes_v1";
+
+      const ITEMS = [
+        // Sekcja 1: Rozliczenie i formalności
+        {
+          id: 1,
+          section: "1. Rozliczenie i formalności",
+          color: "#1E40AF",
+          priority: "KRYTYCZNE",
+          prioClass: "prio-crit",
+          title: "Wykreślenie „roboczogodzin” z modelu rozliczenia",
+          asks: [
+            "W podsumowaniu oferty jest zapis: „poz. 1 do 12, rozliczenie łączne / roboczogodziny: 61 583 zł netto”.",
+            "Doprecyzuj jasno: rozliczenie wyłącznie obmiarowe wg stawek jednostkowych (zł/m², zł/m³, zł/kpl.) za realnie wykonany zakres.",
+            "Zapisz górny limit kwotowy – zero dopłat godzinowych, jeśli praca potrwa dłużej."
+          ],
+          ref: "Usuwamy największą furtkę do przekroczenia budżetu w umowie."
+        },
+        {
+          id: 2,
+          section: "1. Rozliczenie i formalności",
+          color: "#1E40AF",
+          priority: "KRYTYCZNE",
+          prioClass: "prio-crit",
+          title: "Wynoszenie i załadunek ~120 t gruzu w cenie stawek",
+          asks: [
+            "Uzyskaj wyraźne potwierdzenie, że stawki poz. 1–12 obejmują zniesienie całego urobku z poziomów -1, 0, +1 i +2.",
+            "Czy w cenie jest też załadunek do kontenerów KP-7 i zamiecenie pomieszczeń po robocie?",
+            "Potwierdź brak dodatkowych opłat za „tragarzy” lub worki."
+          ],
+          ref: "Oferta: tynki 38–46 zł/m², podłogi 65 zł/m², beton 50 zł/m², wykop 150 zł/m³ – upewnij się, że to cena z wyniesieniem."
+        },
+        {
+          id: 3,
+          section: "1. Rozliczenie i formalności",
+          color: "#1E40AF",
+          priority: "KRYTYCZNE",
+          prioClass: "prio-crit",
+          title: "Faktura z 8% VAT i umowa pisemna",
+          asks: [
+            "Potwierdź, że wykonawca jest czynnym podatnikiem VAT (sprawdzenie na białej liście VAT).",
+            "Potwierdź wystawienie faktury ze stawką 8% VAT (remont domu mieszkalnego < 300 m²).",
+            "Ustal pisemną umowę z załącznikiem stawek jednostkowych – unikaj rozliczenia „bez faktury”."
+          ],
+          ref: "Bez faktury i umowy tracisz rękojmię oraz ochronę OC w razie uszkodzeń stropów lub segmentu sąsiedniego."
+        },
+        {
+          id: 4,
+          section: "1. Rozliczenie i formalności",
+          color: "#1E40AF",
+          priority: "KRYTYCZNE",
+          prioClass: "prio-crit",
+          title: "Aktualna polisa OC wykonawcy",
+          asks: [
+            "Poproś o pokazanie (lub dosłanie mailem) aktualnej polisy OC działalności gospodarczej.",
+            "Sprawdź, czy obejmuje prace rozbiórkowe wewnątrz budynku w zabudowie bliźniaczej.",
+            "Upewnij się, na jaką sumę gwarancyjną opiewa polisa (szkody u sąsiada lub naruszenie stropów Kleina)."
+          ],
+          ref: "Przy ścianie wspólnej i zabytkowych stropach z lat 50. polisa OC to warunek bezwzględny."
+        },
+        {
+          id: 5,
+          section: "1. Rozliczenie i formalności",
+          color: "#1E40AF",
+          priority: "WAŻNE",
+          prioClass: "prio-imp",
+          title: "Ważność stawek, ekipa, termin i transze płatności",
+          asks: [
+            "Do kiedy wykonawca utrzymuje stawki jednostkowe z oferty z 22.12 (np. do wiosny 2027)?",
+            "Ilu pracowników wejdzie na budowę, ile dni roboczych zajmą prace i kto kieruje ekipą na miejscu?",
+            "Ustal transze płatności po odbiorze etapów (i kartach KPO), bez dużych zaliczek z góry."
+          ],
+          ref: "Bezpieczny model: mała/zero zaliczki, płatności etapowe po odbiorze i dokumentach BDO."
+        },
+
+        // Sekcja 2: Zakres i braki w ofercie
+        {
+          id: 6,
+          section: "2. Zakres i braki w ofercie",
+          color: "#B45309",
+          priority: "KRYTYCZNE",
+          prioClass: "prio-crit",
+          title: "Pominięta poz. 13: drzwi, szafki, boazeria, glazura",
+          asks: [
+            "W ofercie z 22.12 wypadła poz. 13 (po poz. 12 schody przechodzi od razu do kontenerów KP-7).",
+            "Zapytaj, czy uznał glazurę/boazerię za wliczone w tynki, czy pozycję przeoczył.",
+            "Poproś o dopisanie ceny za: ~12–14 drzwi z ościeżnicami, szafy wnękowe/kuchenne, ~30 m² boazerii z rusztem, ~40 m² glazury ściennej i wykładziny."
+          ],
+          ref: "Rynek (Wawa): ~6 200 zł netto. Przy stawkach tego wykonawcy realnie: ~4 000 – 5 000 zł netto."
+        },
+        {
+          id: 7,
+          section: "2. Zakres i braki w ofercie",
+          color: "#B45309",
+          priority: "KRYTYCZNE",
+          prioClass: "prio-crit",
+          title: "Poz. 12: Schody żelbetowe z lastrykiem (5 000 zł) – ile biegów?",
+          asks: [
+            "Pokaż całą klatkę schodową i potwierdź wprost, ILE biegów obejmuje kwota 5 000 zł.",
+            "Wewnątrz są 3 biegi z monolitycznego żelbetu: (-1 → 0), (0 → +1 pod drewnianą okładziną) oraz (+1 → +2 z lastrykiem).",
+            "Ustal osobno zewnętrzne schody wejściowe z lastrykiem (zostają na Etap 2 przed budową wiatrołapu)."
+          ],
+          ref: "5 000 zł netto za wszystkie 3 biegi wewnętrzne to cena BARDZO okazyjna (rynek: 7,5–11 tys. zł) – wpisz liczbę biegów do umowy!"
+        },
+        {
+          id: 8,
+          section: "2. Zakres i braki w ofercie",
+          color: "#B45309",
+          priority: "KRYTYCZNE",
+          prioClass: "prio-crit",
+          title: "Poz. 3: Warstwy podłogowe 0/+1/+2 (65 zł/m²) – pełne 17 cm",
+          asks: [
+            "W opisie oferty wpisano tylko „parkiet dębowy + lepik”. Pokaż przekrój i wejdźcie na strych.",
+            "Potwierdź, że 65 zł/m² obejmuje WSZYSTKIE warstwy do gołego stropu Kleina (do 17 cm).",
+            "Wymień wprost: klepka z lepikiem, ślepa podłoga, legary, 10 cm ciężkiej polepy (gliny z sieczką) na strychu oraz terakota/lastriko w kuchni, łazienkach i werandzie."
+          ],
+          ref: "Oferta: 170 m² × 65 zł = 11 050 zł netto (rynek: ~110 zł/m², czyli 18 700 zł)."
+        },
+        {
+          id: 9,
+          section: "2. Zakres i braki w ofercie",
+          color: "#B45309",
+          priority: "WAŻNE",
+          prioClass: "prio-imp",
+          title: "Poz. 6: Ścianki z cegły 12 cm (50 m² × 70 zł) – cały budynek",
+          asks: [
+            "Skoryguj na miejscu opis z „na poddaszu” na wszystkie kondygnacje (-1, 0, +1, +2).",
+            "Wyjaśnij, że na samym poddaszu jest tylko ~17 m² ścianek – 50 m² to suma ścianek działowych 12 cm w całym domu.",
+            "Sprawdź, czy wykonawca nie założył tylko jednego poziomu."
+          ],
+          ref: "Oferta: 50 m² × 70 zł = 3 500 zł netto (rynek: ~120 zł/m², czyli 6 000 zł)."
+        },
+        {
+          id: 10,
+          section: "2. Zakres i braki w ofercie",
+          color: "#B45309",
+          priority: "WAŻNE",
+          prioClass: "prio-imp",
+          title: "Poz. 2 vs 6: Podwójne tynki na ścianach wyburzanych (38 zł/m²)",
+          asks: [
+            "Ustal zasadę obmiaru: nie płacimy za skuwanie tynku ze ścianek 12 cm przeznaczonych w całości do wyburzenia.",
+            "Przy 50 m² ścianek wyburzanych to ok. 100 m² tynku liczonego dwustronnie.",
+            "Potwierdź, że tynk liczycie tylko ze ścian, które zostają w budynku."
+          ],
+          ref: "Potencjalna oszczędność: ~100 m² × 38 zł = −3 800 zł netto."
+        },
+        {
+          id: 11,
+          section: "2. Zakres i braki w ofercie",
+          color: "#B45309",
+          priority: "WAŻNE",
+          prioClass: "prio-imp",
+          title: "Poz. 4 i 5: Piwnica 59 m² vs realne ~34 m² (bez garażu)",
+          asks: [
+            "Pokaż w piwnicy strefę pod salonem i werandą (~34 m²) oraz garaż (~25 m², który może zostać bez pogłębienia).",
+            "Potwierdź proporcjonalne obniżenie kosztu po decyzji konstruktora (rozliczenie z realnego obmiaru).",
+            "Upewnij się, że 50 zł/m² w poz. 4 naprawdę obejmuje kucie pełnych 17 cm płyty betonowej / lastriko z wywozem."
+          ],
+          ref: "Redukcja 25 m² (bez garażu): −1 250 zł (kucie) −1 125 zł (wykop 150 zł/m³) = ok. −2 375 zł netto (+ ~3 KP-7 mniej)."
+        },
+
+        // Sekcja 3: Kontenery KP-7 i odpady
+        {
+          id: 12,
+          section: "3. Kontenery KP-7 i odpady",
+          color: "#0F766E",
+          priority: "KRYTYCZNE",
+          prioClass: "prio-crit",
+          title: "Stawka za czysty gruz i średnia 1 000 zł w KP-7",
+          asks: [
+            "Wyjaśnij niespójność: w ofercie jest czysta ziemia (800 zł) i zmieszane (900 zł), ale średnia policzona na 1 000 zł/szt.",
+            "Zapytaj o brakującą stawkę za CZYSTY GRUZ ceglano-betonowy (ok. 10–11 kontenerów!).",
+            "Wpisać do umowy 3 sztywne stawki (ziemia / czysty gruz / zmieszane) + ewentualną waloryzację po 01.01 tylko wg cennika operatora."
+          ],
+          ref: "Ziemia 800 zł, czysty gruz ~800–850 zł, zmieszane 900 zł. Potencjał na 22 kontenerach: ~18,7–19,5 tys. zamiast 22 000 zł."
+        },
+        {
+          id: 13,
+          section: "3. Kontenery KP-7 i odpady",
+          color: "#0F766E",
+          priority: "WAŻNE",
+          prioClass: "prio-imp",
+          title: "Segregacja frakcji na budowie i karty KPO (BDO)",
+          asks: [
+            "Czy ekipa będzie na bieżąco segregować odpady: osobno czysty gruz i ziemia, osobno drewno/polepa/śmieci?",
+            "Czy wykonawca ma aktywny wpis BDO i dostarczy karty przekazania odpadów (KPO) do każdego kontenera?",
+            "Ustal zasadę: płatność za kontener wyłącznie na podstawie potwierdzonego odbioru / KPO."
+          ],
+          ref: "Segregacja to bezpośrednia oszczędność i bezpieczeństwo prawne (legalna utylizacja)."
+        },
+        {
+          id: 14,
+          section: "3. Kontenery KP-7 i odpady",
+          color: "#0F766E",
+          priority: "USTALENIE",
+          prioClass: "prio-info",
+          title: "Wjazd hakowca i zapełnianie kontenerów (limit 22 szt.)",
+          asks: [
+            "Sprawdźcie razem bramę, szerokość wjazdu i miejsce postawienia KP-7 (zabezpieczenie kostki/podjazdu).",
+            "Jak kontrolujecie pełny załadunek kontenerów (~5 t limit wagowy dla gruzu / ~7 m³ objętości), aby nie płacić za półpuste kursy?",
+            "Co jeśli liczba przekroczy 22 szt. – czy obowiązują te same stawki jednostkowe z umowy?"
+          ],
+          ref: "Bilans techniczny: ~89 m³ urobku rodzimego ≈ ~127 m³ po spulchnieniu ≈ 22 szt. KP-7 (przy pełnym zakresie)."
+        },
+
+        // Sekcja 4: Etapowanie, zima i media
+        {
+          id: 15,
+          section: "4. Etapowanie, zima i media",
+          color: "#6D28D9",
+          priority: "WAŻNE",
+          prioClass: "prio-imp",
+          title: "Rozbicie na Etap 0A (zima) i Etap 1 (wiosna)",
+          asks: [
+            "Zapytaj, czy podejmie się najpierw lekkiego Etapu 0A: opróżnienie domu + punktowe odkrywki stropów Kleina i ław wg wytycznych konstruktora.",
+            "Główne, brudne wyburzenia jednym rzutem na wiosnę – po ekspertyzie, pozwoleniu/zgłoszeniu i mrozach.",
+            "Jak wyceniłby sam krótki Etap 0A (osobny wyjazd + 1–2 KP-7)?"
+          ],
+          ref: "Zrobienie teraz całości bez ekspertyzy ław i projektu konstrukcji naraża na podwójne koszty i przemarzanie domu."
+        },
+        {
+          id: 16,
+          section: "4. Etapowanie, zima i media",
+          color: "#6D28D9",
+          priority: "KRYTYCZNE",
+          prioClass: "prio-crit",
+          title: "Zachowanie ogrzewania zimą + 1 punktu wody i 1 WC",
+          asks: [
+            "Podczas prac zimowych: instalacja C.O. i kocioł gazowy zostają CZYNNE (nie wycinamy grzejników w mrozy!).",
+            "Podczas głównych wyburzeń (Etap 1): zostawiamy 1 sprawny zawór wody technicznej i 1 tymczasowe WC.",
+            "Stary pion z tymczasowym WC wycinamy dopiero na etapie wejścia hydraulika z nową instalacją."
+          ],
+          ref: "Chroni mury i ścianę wspólną z sąsiadem przed wilgocią/mrozem oraz oszczędza koszt wynajmu TOI-TOI."
+        },
+        {
+          id: 17,
+          section: "4. Etapowanie, zima i media",
+          color: "#6D28D9",
+          priority: "USTALENIE",
+          prioClass: "prio-info",
+          title: "Zasilanie budowlane RB (wymagania dla elektryka SEP)",
+          asks: [
+            "Poz. 11 (RB) jest poza ofertą wykonawcy – zapytaj, jakiego prądu potrzebuje jego ekipa.",
+            "Ile gniazd 230 V oraz czy używają sprzętu siłowego 400 V (wtyczka 16 A czy 32 A)?",
+            "Ustal wyprzedzenie, z jakim elektryk SEP ma postawić RB i bezpiecznie odciąć stare obwody przed startem kucia."
+          ],
+          ref: "Koszt elektryka SEP z montażem RB: ~1 600 – 3 200 zł netto (śr. ~2 300 zł netto)."
+        },
+        {
+          id: 18,
+          section: "4. Etapowanie, zima i media",
+          color: "#6D28D9",
+          priority: "WAŻNE",
+          prioClass: "prio-imp",
+          title: "Kolejność wyburzenia schodów (z góry na dół)",
+          asks: [
+            "Potwierdź kolejność: NAJPIERW ekipa znosi cały gruz z poddasza i I piętra po istniejących schodach żelbetowych.",
+            "Biegi wewnętrzne (-1 → 0 → +1 → +2) wyburzane są dopiero jako ostatni krok Etapu 1 z góry na dół (przed nowymi oknami!).",
+            "Schody zewnętrzne wejściowe zostają nienaruszone aż do etapu budowy nowego wiatrołapu."
+          ],
+          ref: "Unikasz budowy drogich tymczasowych schodów do znoszenia dziesiątek ton gruzu i nie niszczysz nowych okien."
+        },
+
+        // Sekcja 5: Ochrona konstrukcji, mienia i sąsiada
+        {
+          id: 19,
+          section: "5. Ochrona konstrukcji i sąsiada",
+          color: "#991B1B",
+          priority: "KRYTYCZNE",
+          prioClass: "prio-crit",
+          title: "Stropy Kleina (belki INP), sąsiad i okna frontowe",
+          asks: [
+            "Zapytaj o doświadczenie na stropach Kleina z lat 50. – zapowiedz wprost ZAKAZ kucia belek stalowych i ciężkich młotów pneumatycznych na stropach/sufitach.",
+            "Uprzedź o ścianie wspólnej z segmentem sąsiednim (minimalizacja drgań + protokół stanu przed startem).",
+            "Wskaż historyczne okna frontowe od ulicy (zostają – konserwator): czy zabezpieczą je płytą OSB/folią w cenie?"
+          ],
+          ref: "Największe ryzyko techniczne na budowie – zapis o metodzie pracy i zabezpieczeniach musi trafić do umowy."
+        },
+        {
+          id: 20,
+          section: "5. Ochrona konstrukcji i sąsiada",
+          color: "#991B1B",
+          priority: "WAŻNE",
+          prioClass: "prio-imp",
+          title: "Zachowanie kotła gazowego, złom i ściana nośna",
+          asks: [
+            "Pokaż w kotłowni biały kocioł kondensacyjny (Vaillant) – ma być ostrożnie zdemontowany i zabezpieczony dla Ciebie (wróci do kotłowni hybrydowej!).",
+            "Ustal otwarcie, kto zabiera złom żeliwny (stary piec + grzejniki warte ~1–1,5 tys. zł) – czy cena 3 000 zł za poz. 8 zakłada złom dla wykonawcy?",
+            "Zapytaj, czy w przyszłości podjąłby się wyburzenia ściany nośnej salon–weranda (po podstemplowaniu przez konstruktora)."
+          ],
+          ref: "Ochrona sprawnego kotła kondensacyjnego oszczędza zakup nowego urządzenia (kilkanaście tys. zł)."
+        }
+      ];
+
+      // State
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object") return parsed;
+          }
+        } catch (e) {}
+        return { index: 0, items: {} };
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      let state = loadState();
+      if (typeof state.index !== "number" || state.index < 0 || state.index >= ITEMS.length) {
+        state.index = 0;
+      }
+      if (!state.items || typeof state.items !== "object") {
+        state.items = {};
+      }
+
+      function getItemState(id) {
+        if (!state.items[id]) state.items[id] = { status: "todo", note: "" };
+        return state.items[id];
+      }
+
+      // Elements
+      const elCounter = document.getElementById("counter-text");
+      const elDonePill = document.getElementById("done-pill");
+      const elProgress = document.getElementById("progress-fill");
+      const elCat = document.getElementById("cat-badge");
+      const elPrio = document.getElementById("prio-badge");
+      const elTitle = document.getElementById("item-title");
+      const elAskList = document.getElementById("ask-list");
+      const elRef = document.getElementById("ref-text");
+      const elNotes = document.getElementById("notes-input");
+      const elSaveHint = document.getElementById("save-hint");
+      const elPrev = document.getElementById("btn-prev");
+      const elNext = document.getElementById("btn-next");
+      const elCard = document.getElementById("card");
+      const elToast = document.getElementById("toast");
+
+      let saveTimer = null;
+      let toastTimer = null;
+
+      function showToast(msg) {
+        elToast.textContent = msg;
+        elToast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => elToast.classList.remove("show"), 2200);
+      }
+
+      function countDone() {
+        let done = 0;
+        for (const it of ITEMS) {
+          if (getItemState(it.id).status === "done") done++;
+        }
+        return done;
+      }
+
+      function render() {
+        const idx = state.index;
+        const it = ITEMS[idx];
+        const st = getItemState(it.id);
+
+        elCounter.textContent = `Punkt ${idx + 1} / ${ITEMS.length}`;
+        const doneCount = countDone();
+        elDonePill.textContent = `Ustalono: ${doneCount}/${ITEMS.length}`;
+        elProgress.style.width = `${Math.round(((idx + 1) / ITEMS.length) * 100)}%`;
+
+        elCat.textContent = it.section;
+        elCat.style.background = it.color;
+        elPrio.textContent = it.priority;
+        elPrio.className = `badge-prio ${it.prioClass}`;
+
+        elTitle.textContent = `${it.id}. ${it.title}`;
+        elAskList.innerHTML = "";
+        it.asks.forEach((line) => {
+          const li = document.createElement("li");
+          li.textContent = line;
+          elAskList.appendChild(li);
+        });
+        elRef.textContent = it.ref;
+
+        document.querySelectorAll(".status-btn").forEach((btn) => {
+          const s = btn.getAttribute("data-status");
+          btn.classList.remove("active-todo", "active-done", "active-issue");
+          if (s === st.status) {
+            btn.classList.add(`active-${s}`);
+          }
+        });
+
+        elNotes.value = st.note || "";
+        elSaveHint.classList.remove("visible");
+
+        elPrev.disabled = idx === 0;
+        if (idx === ITEMS.length - 1) {
+          elNext.textContent = "Podsumowanie ✓";
+          elNext.classList.remove("nav-next");
+          elNext.classList.add("nav-summary");
+        } else {
+          elNext.textContent = "Następny →";
+          elNext.classList.add("nav-next");
+          elNext.classList.remove("nav-summary");
+        }
+
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+
+      function renderListModal() {
+        const body = document.getElementById("list-body");
+        body.innerHTML = "";
+        ITEMS.forEach((it, idx) => {
+          const st = getItemState(it.id);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `list-item${idx === state.index ? " current" : ""}`;
+
+          const num = document.createElement("div");
+          num.className = "list-num";
+          if (st.status === "done") num.classList.add("st-done");
+          if (st.status === "issue") num.classList.add("st-issue");
+          num.textContent = st.status === "done" ? "✓" : st.status === "issue" ? "!" : String(it.id);
+
+          const content = document.createElement("div");
+          content.className = "list-content";
+
+          const title = document.createElement("div");
+          title.className = "list-title";
+          title.textContent = it.title;
+
+          const meta = document.createElement("div");
+          meta.className = "list-meta";
+          const secSpan = document.createElement("span");
+          secSpan.textContent = it.section;
+          meta.appendChild(secSpan);
+
+          if (st.note && st.note.trim().length > 0) {
+            const noteSpan = document.createElement("span");
+            noteSpan.className = "list-note-dot";
+            noteSpan.textContent = "✎ Ma notatkę";
+            meta.appendChild(noteSpan);
+          }
+
+          content.appendChild(title);
+          content.appendChild(meta);
+          btn.appendChild(num);
+          btn.appendChild(content);
+
+          btn.addEventListener("click", () => {
+            state.index = idx;
+            saveState();
+            closeModal("modal-list");
+            render();
+          });
+
+          body.appendChild(btn);
+        });
+      }
+
+      function statusLabel(code) {
+        if (code === "done") return "[USTALONO]";
+        if (code === "issue") return "[WĄTPLIWOŚĆ]";
+        return "[DO OMÓWIENIA]";
+      }
+
+      function buildReportText() {
+        const now = new Date();
+        const dateStr = now.toLocaleDateString("pl-PL");
+        const doneCount = countDone();
+        let issueCount = 0;
+        let noteCount = 0;
+        ITEMS.forEach((it) => {
+          const st = getItemState(it.id);
+          if (st.status === "issue") issueCount++;
+          if (st.note && st.note.trim()) noteCount++;
+        });
+
+        const lines = [
+          `NOTATKI ZE SPOTKANIA – WYBURZENIA (Segment B – Sadyba)`,
+          `Data eksportu: ${dateStr}`,
+          `Postęp: Ustalono ${doneCount}/${ITEMS.length} | Wątpliwości: ${issueCount} | Notatek: ${noteCount}`,
+          "==================================================",
+          ""
+        ];
+
+        let lastSec = "";
+        ITEMS.forEach((it) => {
+          if (it.section !== lastSec) {
+            if (lastSec !== "") lines.push("");
+            lines.push(`### ${it.section.toUpperCase()}`);
+            lastSec = it.section;
+          }
+          const st = getItemState(it.id);
+          lines.push(`${it.id}. ${statusLabel(st.status)} ${it.title}`);
+          if (st.note && st.note.trim()) {
+            lines.push(`   Notatka: ${st.note.trim().replace(/\n/g, "\n   ")}`);
+          } else {
+            lines.push(`   Notatka: (brak)`);
+          }
+        });
+
+        return lines.join("\n");
+      }
+
+      function openModal(id) {
+        if (id === "modal-list") renderListModal();
+        if (id === "modal-export") {
+          document.getElementById("export-preview").value = buildReportText();
+        }
+        document.getElementById(id).classList.add("open");
+      }
+
+      function closeModal(id) {
+        document.getElementById(id).classList.remove("open");
+      }
+
+      // Event bindings
+      document.querySelectorAll(".status-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const it = ITEMS[state.index];
+          getItemState(it.id).status = btn.getAttribute("data-status");
+          saveState();
+          render();
+        });
+      });
+
+      elNotes.addEventListener("input", () => {
+        const it = ITEMS[state.index];
+        getItemState(it.id).note = elNotes.value;
+        saveState();
+        elSaveHint.classList.add("visible");
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => elSaveHint.classList.remove("visible"), 1500);
+      });
+
+      elPrev.addEventListener("click", () => {
+        if (state.index > 0) {
+          state.index--;
+          saveState();
+          render();
+        }
+      });
+
+      elNext.addEventListener("click", () => {
+        if (state.index < ITEMS.length - 1) {
+          state.index++;
+          saveState();
+          render();
+        } else {
+          openModal("modal-export");
+        }
+      });
+
+      document.getElementById("btn-list").addEventListener("click", () => openModal("modal-list"));
+      document.getElementById("btn-rates").addEventListener("click", () => openModal("modal-rates"));
+      document.getElementById("btn-export").addEventListener("click", () => openModal("modal-export"));
+
+      document.querySelectorAll("[data-close]").forEach((btn) => {
+        btn.addEventListener("click", () => closeModal(btn.getAttribute("data-close")));
+      });
+
+      document.querySelectorAll(".modal-backdrop").forEach((bd) => {
+        bd.addEventListener("click", (e) => {
+          if (e.target === bd) bd.classList.remove("open");
+        });
+      });
+
+      document.getElementById("btn-copy").addEventListener("click", async () => {
+        const txt = buildReportText();
+        try {
+          await navigator.clipboard.writeText(txt);
+          showToast("Skopiowano wszystkie notatki ✓");
+        } catch (e) {
+          const area = document.getElementById("export-preview");
+          area.focus();
+          area.select();
+          try {
+            document.execCommand("copy");
+            showToast("Skopiowano wszystkie notatki ✓");
+          } catch (e2) {
+            showToast("Zaznacz tekst ręcznie i skopiuj");
+          }
+        }
+      });
+
+      document.getElementById("btn-share").addEventListener("click", async () => {
+        const txt = buildReportText();
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: "Notatki ze spotkania – Wyburzenia",
+              text: txt
+            });
+          } catch (e) {}
+        } else {
+          document.getElementById("btn-copy").click();
+        }
+      });
+
+      document.getElementById("btn-download").addEventListener("click", () => {
+        const txt = buildReportText();
+        const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const stamp = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `notatki_spotkanie_wyburzenia_${stamp}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast("Pobrano plik .txt ✓");
+      });
+
+      document.getElementById("btn-reset").addEventListener("click", () => {
+        if (!confirm("Na pewno usunąć wszystkie notatki i statusy?")) return;
+        if (!confirm("Tej operacji nie można cofnąć. Wyczyścić wszystko?")) return;
+        state = { index: 0, items: {} };
+        saveState();
+        document.getElementById("export-preview").value = buildReportText();
+        render();
+        showToast("Wyczyszczono notatki");
+      });
+
+      // Swipe gesture (disabled when focused in textarea)
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let ignoreSwipe = false;
+
+      elCard.addEventListener("touchstart", (e) => {
+        if (document.activeElement === elNotes || e.target === elNotes) {
+          ignoreSwipe = true;
+          return;
+        }
+        ignoreSwipe = false;
+        touchStartX = e.changedTouches[0].clientX;
+        touchStartY = e.changedTouches[0].clientY;
+      }, { passive: true });
+
+      elCard.addEventListener("touchend", (e) => {
+        if (ignoreSwipe) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          if (dx < 0 && state.index < ITEMS.length - 1) {
+            state.index++;
+            saveState();
+            render();
+          } else if (dx > 0 && state.index > 0) {
+            state.index--;
+            saveState();
+            render();
+          }
+        }
+      }, { passive: true });
+
+      // Initial render
+      render();
+    })();
+  </script>
+</body>
+</html>
