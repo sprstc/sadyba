@@ -184,7 +184,7 @@ export const RENOVATION_CHANGES = [
     category: 'sciany',
     title: 'Przebudowa wiatrołapu (191×246 cm)',
     description:
-      'Nowy, wygodny i ciepły wiatrołap przy elewacji północnej z głęboką szafą wnękową, drzwiami zewnętrznymi 100×206 cm (od wschodu) i drzwiami wewnętrznymi 80×206 cm do holu.',
+      'Nowy, wygodny i ciepły wiatrołap przy elewacji północnej z trójspadowym dachem krytym dachówką karpiówką (spójnym z dachem głównym i wymogami konserwatora), głęboką szafą wnękową, drzwiami zewnętrznymi 100×206 cm (od wschodu) i przejściem 80×206 cm do holu.',
     note: 'Oddziela strefę wejścia od otwartej części dziennej',
     clipY: 3.15,
     pinPos: { x: 0.45, y: 2.6, z: -6.15 },

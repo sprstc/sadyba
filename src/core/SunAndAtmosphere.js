@@ -16,7 +16,7 @@
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { ELEVATIONS } from '../data/houseSpec.js?v=20261227d';
+import { ELEVATIONS } from '../data/houseSpec.js?v=20261227e';
 
 const LAT_RAD = THREE.MathUtils.degToRad(52.23);
 

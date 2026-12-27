@@ -11,9 +11,9 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC, ROOF_SPEC } from '../data/houseSpec.js?v=20261227d';
-import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227d';
-import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227d';
+import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC, ROOF_SPEC } from '../data/houseSpec.js?v=20261227e';
+import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227e';
+import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227e';
 
 export class BuildingBuilder {
   constructor(materialsManager) {
@@ -3189,7 +3189,8 @@ export class BuildingBuilder {
   /**
    * ZMIANA 8 i ZMIANA 10:
    * Przebudowany ciepły wiatrołap (191×246 cm) przy elewacji północnej z drzwiami wejściowymi 100×206
-   * skierowanymi na wschód, szafą wnękową, płaskim zadaszeniem oraz przebudowanymi schodami zewnętrznymi.
+   * skierowanymi na wschód, szafą wnękową, tradycyjnym trójspadowym dachem krytym dachówką karpiówką
+   * (spójnym z dachem głównym i wymogami konserwatorskimi) oraz przebudowanymi schodami zewnętrznymi.
    */
   _buildRenovatedVestibuleAndStairs(y0, y1) {
     const group = new THREE.Group();
@@ -3251,14 +3252,184 @@ export class BuildingBuilder {
       ],
     });
 
-    // Nowoczesne płaskie zadaszenie wiatrołapu z obróbką blacharską
-    const flatRoof = new THREE.Mesh(
-      new THREE.BoxGeometry(vestW + 0.35, 0.22, depthOut + 0.30),
-      this._matNew(this.mats.hsFrameDark, true)
+    // 2b. Trójspadowe zadaszenie wiatrołapu kryte dachówką karpiówką (jak u sąsiada – pod wymogi konserwatora!)
+    const tileMat = this._matNew(this.mats.roofTileKarpiowka);
+    const ridgeMat = this._matNew(this.mats.ridgeTileMat, true);
+    const trimMat = this._matNew(this.mats.hsFrameDark, true);
+
+    const overhang = 0.22;
+    const xEaveW = xWest - overhang;      // -0.67 m
+    const xEaveE = xEast + overhang;      // +1.72 m (szer. okapu 2.39 m)
+    const zEaveN = zNorthOut - overhang;  // -7.47 m (wysięg 1.39 m od elewacji)
+    const yEave = y1;                     // +4.40 m
+    const yPeak = y1 + 0.96;              // +5.36 m (12 cm czysto poniżej parapetów I piętra +5.48 m!)
+    const hipInsetX = 0.92;
+    const xRidgeW = xEaveW + hipInsetX;   // +0.25 m
+    const xRidgeE = xEaveE - hipInsetX;   // +0.80 m (górna kalenica przyścienna 0.55 m)
+
+    // Podbitka i ciemna deska okapowa pod dachem wiatrołapu
+    const soffit = new THREE.Mesh(
+      new THREE.BoxGeometry(xEaveE - xEaveW - 0.04, 0.10, Math.abs(zEaveN - zWall) - 0.02),
+      trimMat
     );
-    flatRoof.position.set(vestXMid + 0.12, y1 + 0.11, (zWall + zNorthOut) * 0.5 - 0.08);
-    flatRoof.castShadow = true;
-    group.add(flatRoof);
+    soffit.position.set((xEaveW + xEaveE) * 0.5, yEave - 0.05, (zWall + zEaveN) * 0.5);
+    soffit.castShadow = true;
+    group.add(soffit);
+
+    // Pomocnik budujący grubą połać z dachówki karpiówki o zadanym układzie UV (spływ wody ku okapowi)
+    const addVestibuleSlope = (pts, uScale, vScale, name) => {
+      const thickness = 0.065;
+      const e1 = new THREE.Vector3().subVectors(pts[1], pts[0]);
+      const e2 = new THREE.Vector3().subVectors(pts[2], pts[0]);
+      const normal = new THREE.Vector3().crossVectors(e1, e2).normalize();
+      if (normal.y < 0) normal.negate();
+      const topPts = pts.map((p) => p.clone().addScaledVector(normal, thickness));
+
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+      const pushQuad = (a, b, c, d, uM, vM) => {
+        const base = positions.length / 3;
+        positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z);
+        uvs.push(0, 0, uM, 0, uM, vM, 0, vM);
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      };
+
+      if (pts.length === 4) {
+        pushQuad(topPts[0], topPts[1], topPts[2], topPts[3], uScale, vScale);
+        pushQuad(pts[3], pts[2], pts[1], pts[0], uScale, vScale);
+        for (let i = 0; i < 4; i++) {
+          const ni = (i + 1) % 4;
+          pushQuad(pts[i], pts[ni], topPts[ni], topPts[i], 0.5, 0.12);
+        }
+      } else {
+        const base = positions.length / 3;
+        positions.push(
+          topPts[0].x, topPts[0].y, topPts[0].z,
+          topPts[1].x, topPts[1].y, topPts[1].z,
+          topPts[2].x, topPts[2].y, topPts[2].z,
+          pts[2].x, pts[2].y, pts[2].z,
+          pts[1].x, pts[1].y, pts[1].z,
+          pts[0].x, pts[0].y, pts[0].z
+        );
+        uvs.push(
+          0, 0,
+          uScale, 0,
+          uScale * 0.5, vScale,
+          uScale * 0.5, vScale,
+          uScale, 0,
+          0, 0
+        );
+        indices.push(base, base + 1, base + 2, base + 3, base + 4, base + 5);
+        for (let i = 0; i < 3; i++) {
+          const ni = (i + 1) % 3;
+          pushQuad(pts[i], pts[ni], topPts[ni], topPts[i], 0.5, 0.12);
+        }
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+
+      const mesh = new THREE.Mesh(geom, tileMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.name = name;
+      group.add(mesh);
+    };
+
+    // 1) Główna połać północna (trapezowa)
+    addVestibuleSlope(
+      [
+        new THREE.Vector3(xEaveE, yEave, zEaveN),
+        new THREE.Vector3(xEaveW, yEave, zEaveN),
+        new THREE.Vector3(xRidgeW, yPeak, zWall),
+        new THREE.Vector3(xRidgeE, yPeak, zWall),
+      ],
+      1.15,
+      0.85,
+      'ZMIANA8_VestibuleRoof_North'
+    );
+
+    // 2) Połać wschodnia (trójkątna, nad drzwiami wejściowymi)
+    addVestibuleSlope(
+      [
+        new THREE.Vector3(xEaveE, yEave, zWall),
+        new THREE.Vector3(xEaveE, yEave, zEaveN),
+        new THREE.Vector3(xRidgeE, yPeak, zWall),
+      ],
+      0.72,
+      0.75,
+      'ZMIANA8_VestibuleRoof_East'
+    );
+
+    // 3) Połać zachodnia (trójkątna)
+    addVestibuleSlope(
+      [
+        new THREE.Vector3(xEaveW, yEave, zEaveN),
+        new THREE.Vector3(xEaveW, yEave, zWall),
+        new THREE.Vector3(xRidgeW, yPeak, zWall),
+      ],
+      0.72,
+      0.75,
+      'ZMIANA8_VestibuleRoof_West'
+    );
+
+    // Ceramiczne gąsiory narożne wzdłuż obu krawężnic dachu wiatrołapu (NE i NW)
+    const addHipRidge = (p1, p2) => {
+      const dir = new THREE.Vector3().subVectors(p2, p1);
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.062, dir.length() + 0.04, 10),
+        ridgeMat
+      );
+      beam.position.addVectors(p1, p2).multiplyScalar(0.5);
+      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      beam.castShadow = true;
+      group.add(beam);
+    };
+    addHipRidge(
+      new THREE.Vector3(xEaveE, yEave + 0.06, zEaveN),
+      new THREE.Vector3(xRidgeE, yPeak + 0.06, zWall)
+    );
+    addHipRidge(
+      new THREE.Vector3(xEaveW, yEave + 0.06, zEaveN),
+      new THREE.Vector3(xRidgeW, yPeak + 0.06, zWall)
+    );
+
+    // Ciemna obróbka blacharska przyścienna (pozioma u góry + skośne boczne przy elewacji północnej)
+    const topFlashing = new THREE.Mesh(
+      new THREE.BoxGeometry(xRidgeE - xRidgeW + 0.14, 0.11, 0.12),
+      trimMat
+    );
+    topFlashing.position.set((xRidgeW + xRidgeE) * 0.5, yPeak + 0.05, zWall - 0.05);
+    group.add(topFlashing);
+
+    for (const [pA, pB] of [
+      [new THREE.Vector3(xEaveE, yEave + 0.06, zWall - 0.04), new THREE.Vector3(xRidgeE, yPeak + 0.06, zWall - 0.04)],
+      [new THREE.Vector3(xEaveW, yEave + 0.06, zWall - 0.04), new THREE.Vector3(xRidgeW, yPeak + 0.06, zWall - 0.04)],
+    ]) {
+      const fDir = new THREE.Vector3().subVectors(pB, pA);
+      const sideFlash = new THREE.Mesh(new THREE.BoxGeometry(0.06, fDir.length(), 0.08), trimMat);
+      sideFlash.position.addVectors(pA, pB).multiplyScalar(0.5);
+      sideFlash.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), fDir.normalize());
+      group.add(sideFlash);
+    }
+
+    // Ciemne rynny okapowe wiatrołapu (N, E, W) + rura spustowa w narożniku NW
+    const gutN = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, xEaveE - xEaveW + 0.08, 8), trimMat);
+    gutN.rotation.z = Math.PI * 0.5;
+    gutN.position.set((xEaveW + xEaveE) * 0.5, yEave - 0.02, zEaveN - 0.03);
+    const gutE = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, Math.abs(zEaveN - zWall) + 0.04, 8), trimMat);
+    gutE.rotation.x = Math.PI * 0.5;
+    gutE.position.set(xEaveE + 0.03, yEave - 0.02, (zWall + zEaveN) * 0.5);
+    const gutW = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, Math.abs(zEaveN - zWall) + 0.04, 8), trimMat);
+    gutW.rotation.x = Math.PI * 0.5;
+    gutW.position.set(xEaveW - 0.03, yEave - 0.02, (zWall + zEaveN) * 0.5);
+    const downPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, yEave - 0.05, 8), trimMat);
+    downPipe.position.set(xWest - 0.05, (yEave - 0.05) * 0.5, zNorthOut - 0.05);
+    group.add(gutN, gutE, gutW, downPipe);
 
     // 3. ZMIANA 10: Przebudowane schody zewnętrzne wejściowe (podest przed drzwiami 100×206 + 9 wygodnych stopni na wschód)
     const landingDepth = 1.15;
@@ -3288,15 +3459,38 @@ export class BuildingBuilder {
       group.add(step);
     }
 
-    // Nowoczesna antracytowa poręcz schodów zewnętrznych
+    // Antracytowa balustrada stalowa ze słupkami pionowymi (pozioma na podeście + skośna wzdłuż stopni)
     const runTotal = stepsCount * stepRun;
-    const rail = new THREE.Mesh(
-      new THREE.BoxGeometry(runTotal + landingDepth, 0.045, 0.045),
-      this._matNew(this.mats.hsFrameDark, true)
-    );
-    rail.position.set(xStepsStart + runTotal * 0.5, y0 * 0.5 + 0.92, zWall - 1.22);
-    rail.rotation.z = -Math.atan2(y0, runTotal);
-    group.add(rail);
+    const zRail = zWall - 1.20;
+    const railH = 0.92;
+    const railMat = this._matNew(this.mats.hsFrameDark, true);
+
+    // Poziomy odcinek przy podeście
+    const topLandingRail = new THREE.Mesh(new THREE.BoxGeometry(landingDepth, 0.04, 0.04), railMat);
+    topLandingRail.position.set(xEast + landingDepth * 0.5, y0 + railH, zRail);
+    group.add(topLandingRail);
+
+    // Skośny pochwyt wzdłuż biegu stopni
+    const pRailTop = new THREE.Vector3(xStepsStart, y0 + railH, zRail);
+    const pRailBot = new THREE.Vector3(xStepsStart + runTotal, railH, zRail);
+    const rDir = new THREE.Vector3().subVectors(pRailBot, pRailTop);
+    const slopedRail = new THREE.Mesh(new THREE.BoxGeometry(rDir.length(), 0.04, 0.04), railMat);
+    slopedRail.position.addVectors(pRailTop, pRailBot).multiplyScalar(0.5);
+    slopedRail.rotation.z = Math.atan2(rDir.y, rDir.x);
+    group.add(slopedRail);
+
+    // Pionowe słupki balustrady (na podeście i wzdłuż schodów)
+    for (const [px, pyBase] of [
+      [xEast + 0.06, y0],
+      [xStepsStart, y0],
+      [xStepsStart + runTotal * 0.5, y0 * 0.5],
+      [xStepsStart + runTotal - 0.04, 0.04],
+    ]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.032, railH, 0.032), railMat);
+      post.position.set(px, pyBase + railH * 0.5, zRail);
+      post.castShadow = true;
+      group.add(post);
+    }
 
     return group;
   }
