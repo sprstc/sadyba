@@ -11,9 +11,9 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC, ROOF_SPEC } from '../data/houseSpec.js?v=20261227e';
-import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227e';
-import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227e';
+import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC, ROOF_SPEC } from '../data/houseSpec.js?v=20261227f';
+import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227f';
+import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227f';
 
 export class BuildingBuilder {
   constructor(materialsManager) {
@@ -558,26 +558,39 @@ export class BuildingBuilder {
         ],
       });
 
+      // Szczelny biały portal drzwi wejściowych przylegający do elewacji (Z: -6.20..-6.08),
+      // zwężony czysto pomiędzy przyścienne słupy ganku (X: -0.71..+0.67) i docięty pod podbitką daszku (Y <= 3.96 m)!
       this._buildWall(group, {
         axis: 'X',
-        fixedCoord: -6.22,
-        thickness: 0.16,
-        start: -0.87,
-        end: 0.83,
+        fixedCoord: -6.14,
+        thickness: 0.12,
+        start: -0.71,
+        end: 0.67,
         yBottom: y0,
-        yTop: y1,
+        yTop: y0 + 2.36,
         material: this.mats.facadePlaster,
         openings: [
           { cMin: -0.57, cMax: 0.53, yMin: y0, yMax: y0 + 2.10, type: 'entryDoor' },
         ],
       });
 
+      // Biała profilowana opaska drzwi wejściowych na licu portalu (jak na zdjęciu z natury)
+      const trimMat = this.mats.moldingWhite || this.mats.windowFrameWhite;
+      const trimTop = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.08, 0.03), trimMat);
+      trimTop.position.set(-0.02, y0 + 2.14, -6.21);
+      const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.18, 0.03), trimMat);
+      trimL.position.set(-0.605, y0 + 1.09, -6.21);
+      const trimR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.18, 0.03), trimMat);
+      trimR.position.set(0.565, y0 + 1.09, -6.21);
+      group.add(trimTop, trimL, trimR);
+
+      // Szafy wnękowe wiatrołapu cofnięte ściśle do WNĘTRZA budynku (Z: -5.70..-5.27 – zero wystawania przez elewację!)
       for (const xSide of [-0.745, 0.705]) {
         const closetBox = new THREE.Mesh(
-          new THREE.BoxGeometry(0.25, y1 - y0, 0.95),
+          new THREE.BoxGeometry(0.25, y1 - y0, 0.43),
           this.mats.oakParquet
         );
-        closetBox.position.set(xSide, (y0 + y1) * 0.5, -5.745);
+        closetBox.position.set(xSide, (y0 + y1) * 0.5, -5.485);
         closetBox.castShadow = true;
         closetBox.receiveShadow = true;
         closetBox.userData.isWallCollider = true;
@@ -1772,7 +1785,7 @@ export class BuildingBuilder {
     const runTotal = stepsCount * stepRun; // 2.61 m
     const xStart = xCenter + porchWidth * 0.5; // +0.86 m
     const xEnd = xStart + runTotal; // +3.47 m
-    const stairWidth = 1.32;
+    const stairWidth = 1.22; // schowane czysto za gładkim otynkowanym policzkiem północnym
 
     for (let i = 0; i < stepsCount; i++) {
       const h = yGroundFloor - i * stepRise;
@@ -1781,11 +1794,26 @@ export class BuildingBuilder {
         new THREE.BoxGeometry(stepRun + 0.01, h, stairWidth),
         this.mats.clinkerStairs
       );
-      stepBlock.position.set(sx, h * 0.5, zMid);
+      stepBlock.position.set(sx, h * 0.5, zWall - 0.64);
       stepBlock.castShadow = true;
       stepBlock.receiveShadow = true;
       group.add(stepBlock);
     }
+
+    // Gładki otynkowany trójkątny policzek zewnętrzny (północny) zlicowany z cokołem podestu (jak na zdjęciu)
+    const cheekWallShape = new THREE.Shape();
+    cheekWallShape.moveTo(xStart - 0.02, 0);
+    cheekWallShape.lineTo(xEnd + 0.02, 0);
+    cheekWallShape.lineTo(xEnd + 0.02, 0.14);
+    cheekWallShape.lineTo(xStart - 0.02, yGroundFloor);
+    cheekWallShape.closePath();
+    const cheekWallGeo = new THREE.ExtrudeGeometry(cheekWallShape, { depth: 0.10, bevelEnabled: false });
+    cheekWallGeo.translate(0, 0, -0.05);
+    const cheekWall = new THREE.Mesh(cheekWallGeo, this.mats.facadePlaster);
+    cheekWall.position.z = zOuter + 0.05;
+    cheekWall.castShadow = true;
+    cheekWall.receiveShadow = true;
+    group.add(cheekWall);
 
     // Skośna płytkowa nakrywa (policzki) po obu stronach biegu schodów
     const slopeLen = Math.hypot(runTotal, yGroundFloor);
@@ -1798,7 +1826,7 @@ export class BuildingBuilder {
         new THREE.BoxGeometry(slopeLen + 0.08, 0.065, 0.16),
         this.mats.clinkerStairs
       );
-      cheekCap.position.set(xStart + runTotal * 0.5, yGroundFloor * 0.5 + 0.01, zCheek);
+      cheekCap.position.set(xStart + runTotal * 0.5, yGroundFloor * 0.5 + 0.02, zCheek);
       cheekCap.rotation.z = slopeAngle;
       cheekCap.castShadow = true;
       cheekCap.receiveShadow = true;
@@ -1809,7 +1837,7 @@ export class BuildingBuilder {
     // Wiernie wg zdjęć z natury: kwadratowe słupki z daszkami piramidalnymi + podwójne równoległe pochwyty
     const woodMat = this.mats.porchWoodDark;
     const xTopPost = xStart - 0.06; // +0.80 m (wschodni narożnik podestu)
-    const xWestPost = xCenter - porchWidth * 0.5 + 0.10; // -0.80 m (zachodni narożnik podestu)
+    const xWestPost = xCenter - porchWidth * 0.5 + 0.08; // -0.82 m (zachodni narożnik podestu)
     const xBotPost = xEnd + 0.04; // +3.51 m (podstawa schodów)
     const railH = 0.86;
 
@@ -1914,16 +1942,154 @@ export class BuildingBuilder {
     addPorchCollider(xCenter, zOuter, porchWidth, 0.08);
     addPorchCollider(xStart + runTotal * 0.5, zRailNorth, runTotal, 0.08);
 
-    // 4. Daszek nad wejściem północnym kryty dachówką karpiówką (wsparty na 4 drewnianych słupach)
-    const canopyRoof = new THREE.Mesh(
-      new THREE.ConeGeometry(1.32, 0.78, 4),
-      this.mats.roofTileKarpiowka
+    // 4. Prawdziwy trójspadowy daszek nad gankiem kryty dachówką karpiówką (wierzchołek przy ścianie,
+    // bez 4. połaci wchodzącej w mur!), z gąsiorami, brązową podbitką, srebrną rynną i wiszącą latarenką
+    const canopyOverhang = 0.22;
+    const xEaveW = xCenter - porchWidth * 0.5 - canopyOverhang; // -1.12 m
+    const xEaveE = xCenter + porchWidth * 0.5 + canopyOverhang; // +1.08 m (szer. okapu 2.20 m)
+    const zEaveN = zOuter - canopyOverhang;                     // -7.65 m (wysięg 1.57 m)
+    const yEave = yGroundFloor + 2.38;                          // +3.98 m (oparty czysto na 4 słupach)
+    const yPeak = yGroundFloor + 3.48;                          // +5.08 m (40 cm poniżej parapetów I p.)
+    const apexWall = new THREE.Vector3(xCenter, yPeak, zWall);
+
+    // Ciemnobrązowa podbitka drewniana pod daszkiem + jasna listwa okapowa
+    const soffitW = xEaveE - xEaveW - 0.06;
+    const soffitD = Math.abs(zEaveN - zWall) - 0.04;
+    const woodSoffit = new THREE.Mesh(
+      new THREE.BoxGeometry(soffitW, 0.075, soffitD),
+      woodMat
     );
-    canopyRoof.rotation.y = Math.PI * 0.25;
-    canopyRoof.scale.set(1.05, 1.0, 0.82);
-    canopyRoof.position.set(xCenter, yGroundFloor + 2.68, zWall - 0.65);
-    canopyRoof.castShadow = true;
-    group.add(canopyRoof);
+    woodSoffit.position.set(xCenter, yEave - 0.038, (zWall + zEaveN) * 0.5);
+    woodSoffit.castShadow = true;
+    woodSoffit.receiveShadow = true;
+    group.add(woodSoffit);
+
+    // Pomocnik budujący grubą trójkątną połać z karpiówki z poprawnym spływem UV
+    const addCanopyTri = (p0, p1, p2, uScale, vScale, name) => {
+      const thickness = 0.065;
+      const e1 = new THREE.Vector3().subVectors(p1, p0);
+      const e2 = new THREE.Vector3().subVectors(p2, p0);
+      const normal = new THREE.Vector3().crossVectors(e1, e2).normalize();
+      if (normal.y < 0) normal.negate();
+      const pts = [p0, p1, p2];
+      const topPts = pts.map((p) => p.clone().addScaledVector(normal, thickness));
+
+      const positions = [
+        topPts[0].x, topPts[0].y, topPts[0].z,
+        topPts[1].x, topPts[1].y, topPts[1].z,
+        topPts[2].x, topPts[2].y, topPts[2].z,
+        pts[2].x, pts[2].y, pts[2].z,
+        pts[1].x, pts[1].y, pts[1].z,
+        pts[0].x, pts[0].y, pts[0].z,
+      ];
+      const uvs = [
+        0, 0,
+        uScale, 0,
+        uScale * 0.5, vScale,
+        uScale * 0.5, vScale,
+        uScale, 0,
+        0, 0,
+      ];
+      const indices = [0, 1, 2, 3, 4, 5];
+
+      for (let i = 0; i < 3; i++) {
+        const ni = (i + 1) % 3;
+        const base = positions.length / 3;
+        positions.push(
+          pts[i].x, pts[i].y, pts[i].z,
+          pts[ni].x, pts[ni].y, pts[ni].z,
+          topPts[ni].x, topPts[ni].y, topPts[ni].z,
+          topPts[i].x, topPts[i].y, topPts[i].z
+        );
+        uvs.push(0, 0, 0.5, 0, 0.5, 0.12, 0, 0.12);
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+
+      const mesh = new THREE.Mesh(geom, this.mats.roofTileKarpiowka);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.name = name;
+      group.add(mesh);
+    };
+
+    // 3 trójkątne połacie zbiegające się w jednym szczycie przy elewacji północnej (jak na zdjęciu!)
+    addCanopyTri(
+      new THREE.Vector3(xEaveE, yEave, zEaveN),
+      new THREE.Vector3(xEaveW, yEave, zEaveN),
+      apexWall,
+      1.10,
+      0.95,
+      'Daszek ganku – połać północna'
+    );
+    addCanopyTri(
+      new THREE.Vector3(xEaveE, yEave, zWall),
+      new THREE.Vector3(xEaveE, yEave, zEaveN),
+      apexWall,
+      0.85,
+      0.90,
+      'Daszek ganku – połać wschodnia'
+    );
+    addCanopyTri(
+      new THREE.Vector3(xEaveW, yEave, zEaveN),
+      new THREE.Vector3(xEaveW, yEave, zWall),
+      apexWall,
+      0.85,
+      0.90,
+      'Daszek ganku – połać zachodnia'
+    );
+
+    // Wyraziste ceramiczne gąsiory narożne (NE i NW) wzdłuż obu krawężnic aż do szczytu przy murze
+    const addRidgeCap = (p1, p2) => {
+      const dir = new THREE.Vector3().subVectors(p2, p1);
+      const ridge = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.058, 0.064, dir.length() + 0.04, 10),
+        this.mats.ridgeTileMat
+      );
+      ridge.position.addVectors(p1, p2).multiplyScalar(0.5);
+      ridge.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      ridge.castShadow = true;
+      group.add(ridge);
+    };
+    addRidgeCap(new THREE.Vector3(xEaveE, yEave + 0.06, zEaveN), new THREE.Vector3(xCenter, yPeak + 0.06, zWall));
+    addRidgeCap(new THREE.Vector3(xEaveW, yEave + 0.06, zEaveN), new THREE.Vector3(xCenter, yPeak + 0.06, zWall));
+
+    // Obróbki blacharskie przyścienne (E i W) + półokrągła jasnoszara rynna cynkowa na 3 okapach
+    const gutMat = this.mats.zincFlashing;
+    for (const xCorner of [xEaveE, xEaveW]) {
+      const fA = new THREE.Vector3(xCorner, yEave + 0.06, zWall - 0.03);
+      const fB = new THREE.Vector3(xCenter, yPeak + 0.06, zWall - 0.03);
+      const fDir = new THREE.Vector3().subVectors(fB, fA);
+      const flash = new THREE.Mesh(new THREE.BoxGeometry(0.055, fDir.length(), 0.06), gutMat);
+      flash.position.addVectors(fA, fB).multiplyScalar(0.5);
+      flash.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), fDir.normalize());
+      group.add(flash);
+    }
+
+    const gN = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, xEaveE - xEaveW + 0.08, 10), gutMat);
+    gN.rotation.z = Math.PI * 0.5;
+    gN.position.set(xCenter, yEave - 0.015, zEaveN - 0.035);
+    const gE = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, Math.abs(zEaveN - zWall) + 0.04, 10), gutMat);
+    gE.rotation.x = Math.PI * 0.5;
+    gE.position.set(xEaveE + 0.035, yEave - 0.015, (zWall + zEaveN) * 0.5);
+    const gW = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, Math.abs(zEaveN - zWall) + 0.04, 10), gutMat);
+    gW.rotation.x = Math.PI * 0.5;
+    gW.position.set(xEaveW - 0.035, yEave - 0.015, (zWall + zEaveN) * 0.5);
+    group.add(gN, gE, gW);
+
+    // Czarna wisząca latarenka wejściowa pod drewnianą podbitką (jak na zdjęciu!)
+    const lanternChain = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.22, 6), this.mats.railingSteel);
+    lanternChain.position.set(xCenter, yEave - 0.18, zMid);
+    const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.08, 6), this.mats.railingSteel);
+    lanternCap.position.set(xCenter, yEave - 0.30, zMid);
+    const lanternGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.055, 0.16, 6), this.mats.ledWarmGlow);
+    lanternGlass.position.set(xCenter, yEave - 0.41, zMid);
+    group.add(lanternChain, lanternCap, lanternGlass);
 
     return group;
   }
