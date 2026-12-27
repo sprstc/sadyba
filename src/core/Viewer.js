@@ -7,20 +7,20 @@
 
 import * as THREE from 'three';
 import { Octree } from 'three/addons/math/Octree.js';
-import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js?v=20261227b';
-import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227b';
-import { MaterialsManager } from '../models/Materials.js?v=20261227b';
-import { FoundationBuilder } from '../models/FoundationBuilder.js?v=20261227b';
-import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js?v=20261227b';
-import { BuildingBuilder } from '../models/BuildingBuilder.js?v=20261227b';
-import { RoofTrussBuilder } from '../models/RoofTrussBuilder.js?v=20261227b';
-import { SurroundingsBuilder } from '../models/SurroundingsBuilder.js?v=20261227b';
-import { HumanAvatar } from './HumanAvatar.js?v=20261227b';
-import { DoorManager } from './DoorManager.js?v=20261227b';
-import { SectionManager } from './SectionManager.js?v=20261227b';
-import { CameraManager } from './CameraManager.js?v=20261227b';
-import { SunAndAtmosphere } from './SunAndAtmosphere.js?v=20261227b';
-import { batchStaticLayer } from './GeometryBatcher.js?v=20261227b';
+import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js?v=20261227c';
+import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227c';
+import { MaterialsManager } from '../models/Materials.js?v=20261227c';
+import { FoundationBuilder } from '../models/FoundationBuilder.js?v=20261227c';
+import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js?v=20261227c';
+import { BuildingBuilder } from '../models/BuildingBuilder.js?v=20261227c';
+import { RoofTrussBuilder } from '../models/RoofTrussBuilder.js?v=20261227c';
+import { SurroundingsBuilder } from '../models/SurroundingsBuilder.js?v=20261227c';
+import { HumanAvatar } from './HumanAvatar.js?v=20261227c';
+import { DoorManager } from './DoorManager.js?v=20261227c';
+import { SectionManager } from './SectionManager.js?v=20261227c';
+import { CameraManager } from './CameraManager.js?v=20261227c';
+import { SunAndAtmosphere } from './SunAndAtmosphere.js?v=20261227c';
+import { batchStaticLayer } from './GeometryBatcher.js?v=20261227c';
 
 export class Viewer {
   constructor(container, labelsContainer, callbacks = {}) {
@@ -381,20 +381,22 @@ export class Viewer {
 
   /**
    * Leniwie buduje sąsiedni Segment A (południowy) dopiero gdy użytkownik włączy tryb Bliźniak A+B.
+   * Przekazuje isSouthTwin: true, aby dach sąsiada miał realistyczne brązowe lukarny, pas okapowy
+   * i 2 okna połaciowe Velux bez dublowania anten na wspólnym kominie centralnym.
    */
   _ensureSegmentABuilt() {
     if (this.segmentARoot) return;
-    const isRenovation = this.eraMode === 'renovation';
-    if (isRenovation) {
-      const segA = this._buildSingleSegmentRoot(
-        { includeVeranda1966: true, isRenovation: false, showDiff: false },
-        'SegmentA_TwinMirror'
-      );
-      this.segmentARoot = segA.root;
-    } else {
-      this.segmentARoot = this.segmentBRoot.clone(true);
-      this.segmentARoot.name = 'SegmentA_TwinMirror';
-    }
+    const includeVeranda = this.eraMode === '1955' ? false : true;
+    const segA = this._buildSingleSegmentRoot(
+      {
+        includeVeranda1966: includeVeranda,
+        isRenovation: false,
+        showDiff: false,
+        isSouthTwin: true,
+      },
+      'SegmentA_TwinMirror'
+    );
+    this.segmentARoot = segA.root;
     this.segmentARoot.scale.set(1, 1, -1);
     this.segmentARoot.visible = this.isTwinMode;
     this.scene.add(this.segmentARoot);

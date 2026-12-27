@@ -11,9 +11,9 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC } from '../data/houseSpec.js';
-import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js';
-import { InteriorDesignBuilder } from './InteriorDesignBuilder.js';
+import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC, ROOF_SPEC } from '../data/houseSpec.js?v=20261227c';
+import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227c';
+import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227c';
 
 export class BuildingBuilder {
   constructor(materialsManager) {
@@ -1260,11 +1260,14 @@ export class BuildingBuilder {
     // Wszystkie ścianki przycinane dokładnie pod połać dachu kopertowego (nigdy nie wystają na zewnątrz!)
     if (isReno) {
       const gkMat = this._matNew(this.mats.gkDrywall);
-      const yRidge = ELEVATIONS.ROOF_RIDGE; // 10.25 m
-      const hRoof = yRidge - y0;            // 2.70 m
+      const yRidge = ELEVATIONS.ROOF_RIDGE; // 11.60 m
+      const hRoof = yRidge - y0;            // 4.05 m
+      const xEaves = ROOF_SPEC.eavesX;
+      const zRidgeNorth = ROOF_SPEC.ridgeNorthZ;
+      const runNorth = zRidgeNorth - ROOF_SPEC.eavesNorthZ;
       const roofCeilingAt = (x, z) => {
-        const yEW = yRidge - hRoof * (Math.abs(x) / 5.75);
-        const yN = z >= -2.60 ? yRidge : yRidge - hRoof * ((-2.60 - z) / 3.73);
+        const yEW = yRidge - hRoof * (Math.abs(x) / xEaves);
+        const yN = z >= zRidgeNorth ? yRidge : yRidge - hRoof * ((zRidgeNorth - z) / runNorth);
         return Math.min(yEW, yN) - 0.38; // ściśle pod 30 cm izolacją i płytą GK!
       };
 

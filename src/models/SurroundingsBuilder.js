@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, PLOT_SPEC, BUILDING_DIMS } from '../data/houseSpec.js?v=20261227b';
+import { ELEVATIONS, PLOT_SPEC, BUILDING_DIMS } from '../data/houseSpec.js?v=20261227c';
 
 export class SurroundingsBuilder {
   constructor(materials) {
@@ -697,7 +697,7 @@ export class SurroundingsBuilder {
     addDimensionLine(
       new THREE.Vector3(5.95, ELEVATIONS.basementFloor, -6.35),
       new THREE.Vector3(5.95, ELEVATIONS.roofRidge, -6.35),
-      'H = 10.25 m (Kalenica)',
+      `H = ${ELEVATIONS.roofRidge.toFixed(2)} m (Kalenica)`,
       'elev'
     );
 

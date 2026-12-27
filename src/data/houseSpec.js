@@ -75,9 +75,9 @@ export const ELEVATIONS = {
   FIRST_CEILING: 7.28,      // Spód stropu Kleina nad I piętrem (wys. w świetle 2.58 m)
   ATTIC_FLOOR: 7.55,        // Posadzka poddasza / gzyms (+5.95 m w proj. arch., strop 0.27 m)
   WALL_PLATE: 7.85,         // Poziom murłaty 16×16 cm (+6.25 m w proj. arch.)
-  PURLIN_LEVEL: 9.15,       // Poziom płatwi 12×18 cm i kleszczy 2×(5×14) cm
-  ROOF_RIDGE: 10.25,        // Kalenica główna dachu (+8.65 m nad parterem, wys. strychu 2.70 m)
-  CHIMNEY_TOP: 11.20,       // Czapka komina głównego (wys. całkowita budynku ok. 12.12 m od posadzki piwnicy)
+  PURLIN_LEVEL: 9.65,       // Poziom płatwi 12×18 cm i kleszczy 2×(5×14) cm (~2.10 m nad posadzką strychu)
+  ROOF_RIDGE: 11.60,        // Kalenica główna dachu kopertowego (+10.00 m nad parterem; H = 4.05 m ponad okapem wg 1955 i drona 4K)
+  CHIMNEY_TOP: 12.80,       // Czapka komina centralnego (+1.20 m nad kalenicą)
   // Aliasy camelCase:
   foundationBottom: -1.55,
   basementFloor: -0.92,
@@ -89,9 +89,9 @@ export const ELEVATIONS = {
   firstCeiling: 7.28,
   atticFloor: 7.55,
   wallPlate: 7.85,
-  purlinLevel: 9.15,
-  roofRidge: 10.25,
-  chimneyTop: 11.20,
+  purlinLevel: 9.65,
+  roofRidge: 11.60,
+  chimneyTop: 12.80,
 };
 
 export const WALL_THICKNESS = {
@@ -232,7 +232,10 @@ export const KLEIN_SLAB_SPEC = {
  * Specyfikacja więźby dachowej stolcowo-kleszczowej (Obliczenia 1955 str. 2-4 + Przekrój 1966 str. 7):
  */
 export const ROOF_SPEC = {
-  pitchAngleDeg: 42.3, // tg β = 2.20 / 2.30 => β = 42°20' w obl. 1955 (w przekroju 1966 ok. 38-45°)
+  pitchAngleDeg: 35.2, // Dach czterospadowy kopertowy ~35.2° (Wsch/Zach) / ~37.2° (Płn/Płd) wg przekroju 1955 i drona 4K
+  eavesX: 5.75,        // 5.50 m lico muru + 0.25 m okap
+  eavesNorthZ: -6.33,  // -6.08 m lico północne - 0.25 m okap
+  ridgeNorthZ: -1.00,  // Krótka kalenica główna N–S (2.00 m łącznie na cały bliźniak, naroża koperty ok. 45°)
   timberCrossSections: {
     murlata: { w: 0.16, h: 0.16, label: 'Murłata 16×16 cm' },
     platew: { w: 0.12, h: 0.18, label: 'Płatew 12×18 cm (w obl. 12×16 cm)' },
@@ -243,9 +246,50 @@ export const ROOF_SPEC = {
     miecz: { w: 0.08, h: 0.12, label: 'Miecz 8×12 cm' },
   },
   dormers: [
-    { id: 'dormer-east', side: 'east', x: 3.65, z: -3.04, width: 1.35, label: 'Lukarna wschodnia (od ulicy)' },
-    { id: 'dormer-north', side: 'north', x: 0.00, z: -4.25, width: 1.35, label: 'Lukarna północna (od wejścia)' },
-    { id: 'dormer-west', side: 'west', x: -3.65, z: -2.85, width: 1.35, label: 'Lukarna zachodnia (od ogrodu)' },
+    {
+      id: 'dormer-east',
+      side: 'east',
+      zCenter: -2.75,
+      xFront: 4.95,
+      width: 1.14,
+      frontHeight: 1.15,
+      roofSlope: 0.22,
+      label: 'Lukarna pulpitowa wschodnia (wydłużona, od ulicy)',
+    },
+    {
+      id: 'dormer-west',
+      side: 'west',
+      zCenter: -2.75,
+      xFront: -4.95,
+      width: 1.14,
+      frontHeight: 1.15,
+      roofSlope: 0.22,
+      label: 'Lukarna pulpitowa zachodnia (wydłużona, od ogrodu)',
+    },
+    {
+      id: 'dormer-north',
+      side: 'north',
+      xCenter: 0.50,
+      zFront: -5.50,
+      width: 1.14,
+      frontHeight: 1.15,
+      roofSlope: 0.22,
+      label: 'Lukarna pulpitowa północna (szczytowa)',
+    },
+  ],
+  chimney: {
+    // Szeroki monolityczny komin centralny okrakiem na kalenicy i ścianie dylatacyjnej Z = 0
+    xMin: -1.10,
+    xMax: 2.20,
+    halfDepthZ: 0.42, // Połowa na Segment B (Z: -0.42..0.00), po odbiciu tworzy monolit 0.84 m
+    ventSlots: 5,
+  },
+  ventPipeEast: { x: 1.45, z: -0.82 },
+  roofHatchEast: { x: 1.38, z: -1.48, widthZ: 0.56, lengthSlope: 0.68 },
+  twinSkylights: [
+    // 2 okna połaciowe typu Velux na sąsiednim Segmencie A (w układzie lokalnym przed lustrzanym odbiciem scale.z = -1)
+    { side: 'east', x: 1.48, z: -1.18, widthZ: 0.78, lengthSlope: 1.18 },
+    { side: 'west', x: -1.48, z: -1.18, widthZ: 0.78, lengthSlope: 1.18 },
   ],
 };
 
@@ -598,7 +642,7 @@ export const ROOMS_SPEC = [
     ceilingStruct: 'Więźba stolcowo-kleszczowa (krokwie 8×16, płatwie 12×18, kleszcze 2×5×14 cm)',
     description:
       'Główna przestrzeń poddasza (37,0 m² pow. podłogi w pomiarze Skan 3D) doświetlona lukarną wschodnią (od ulicy frontowej) i północną, z wyeksponowanym otynkowanym („rapowanym”) trzonem kominowym.',
-    bounds: { xMin: -5.00, xMax: 5.00, yMin: 7.55, yMax: 10.10, zMin: -5.50, zMax: -0.45 },
+    bounds: { xMin: -5.00, xMax: 5.00, yMin: 7.55, yMax: 10.90, zMin: -5.50, zMax: -0.45 },
     lookAt: { x: 1.8, y: 8.5, z: -2.8 },
     camOffset: { x: 3.4, y: 8.8, z: -4.2 },
   },
@@ -617,7 +661,7 @@ export const ROOMS_SPEC = [
     ceilingStruct: 'Więźba dachowa + lukarna zachodnia od strony ogrodu',
     description:
       'Wydzielony ściankami działowymi pokój poddaszowy od strony ogrodu (13,0 m² wg pomiaru Skan 3D), doświetlony lukarną pulpitową w połaci zachodniej.',
-    bounds: { xMin: -5.00, xMax: -1.10, yMin: 7.55, yMax: 9.80, zMin: -5.50, zMax: -2.10 },
+    bounds: { xMin: -5.00, xMax: -1.10, yMin: 7.55, yMax: 10.50, zMin: -5.50, zMax: -2.10 },
     lookAt: { x: -3.0, y: 8.5, z: -3.8 },
     camOffset: { x: -1.5, y: 8.8, z: -3.8 },
   },

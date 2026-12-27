@@ -574,6 +574,31 @@ export class MaterialsManager {
         roughness: 0.42,
         metalness: 0.68,
       }),
+      dormerZincSilver: new THREE.MeshStandardMaterial({
+        name: 'Blacha cynkowa srebrna na rąbek stojący (lukarny i wyłaz Segmentu B)',
+        map: this.textures.zinc,
+        color: 0xcbd5e1,
+        roughness: 0.48,
+        metalness: 0.52,
+      }),
+      dormerSheetBrown: new THREE.MeshStandardMaterial({
+        name: 'Blacha rdzawo-brązowa (lukarny i pas nadrynnowy Segmentu A)',
+        map: this.textures.zinc,
+        color: 0x724337,
+        roughness: 0.62,
+        metalness: 0.32,
+      }),
+      chimneyCapDark: new THREE.MeshStandardMaterial({
+        name: 'Ciemna czapa i obróbka komina centralnego',
+        color: 0x4b3d39,
+        roughness: 0.68,
+        metalness: 0.22,
+      }),
+      chimneySlotDark: new THREE.MeshStandardMaterial({
+        name: 'Wnęki wylotów wentylacyjnych komina',
+        color: 0x1a1d21,
+        roughness: 0.95,
+      }),
       glassClear: new THREE.MeshStandardMaterial({
         name: 'Szkło okienne przezierne',
         color: 0xdbeafe,
