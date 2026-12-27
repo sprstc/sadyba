@@ -6,8 +6,9 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, PLOT_SPEC, BUILDING_DIMS } from '../data/houseSpec.js?v=20261227g';
-import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227g';
+import { ELEVATIONS, PLOT_SPEC, BUILDING_DIMS } from '../data/houseSpec.js?v=20261227h';
+import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227h';
+import { computeBasementRenovationLayout } from '../data/interiorBasementPlanSpec.js?v=20261227h';
 
 export class SurroundingsBuilder {
   constructor(materials) {
@@ -718,10 +719,22 @@ export class SurroundingsBuilder {
       });
     };
 
-    // Metryczne linie wymiarowe CAD wnętrza parteru (widoczne w trybie Przebudowy po włączeniu „Wymiary 3D”)
+    // Metryczne linie wymiarowe CAD wnętrza parteru i piwnicy (widoczne w trybie Przebudowy po włączeniu „Wymiary 3D”)
     if (options.isRenovation) {
-      const cad = computeGroundRenovationLayout();
-      for (const dim of cad.dimensions3D) {
+      const cadGround = computeGroundRenovationLayout();
+      for (const dim of cadGround.dimensions3D) {
+        addDimensionLine(
+          new THREE.Vector3(...dim.p1),
+          new THREE.Vector3(...dim.p2),
+          dim.label,
+          'dim',
+          cadInteriorLineMat,
+          0.08,
+          true
+        );
+      }
+      const cadBsm = computeBasementRenovationLayout(options.basementDropM ?? 0.40);
+      for (const dim of cadBsm.dimensions3D) {
         addDimensionLine(
           new THREE.Vector3(...dim.p1),
           new THREE.Vector3(...dim.p2),

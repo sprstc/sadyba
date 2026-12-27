@@ -10,7 +10,7 @@
  * ============================================================================
  */
 
-import { BUILDING_DIMS, ELEVATIONS } from './houseSpec.js?v=20261227g';
+import { BUILDING_DIMS, ELEVATIONS } from './houseSpec.js?v=20261227h';
 
 /**
  * Bezpośrednie wymiary CAD w metrach przepisane 1:1 z rzutu projektantki wnętrz:

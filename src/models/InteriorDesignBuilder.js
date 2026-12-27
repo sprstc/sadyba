@@ -19,7 +19,8 @@
  */
 
 import * as THREE from 'three';
-import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227g';
+import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227h';
+import { computeBasementRenovationLayout } from '../data/interiorBasementPlanSpec.js?v=20261227h';
 
 export class InteriorDesignBuilder {
   constructor(materialsManager) {
@@ -659,66 +660,178 @@ export class InteriorDesignBuilder {
   }
 
   // ==========================================================================
-  // 4. PIWNICA (POZIOM -1): CIEMNE BIURO Z LED-AMI + APARAT NA STATYWIE + SIŁOWNIA + RACK SMART HOME
+  // 4. PIWNICA (POZIOM -1): 1:1 WG CAD (CIEMNE BIURO + SIŁOWNIA + WC SW); GARAŻ BEZ ZMIAN!
   // ==========================================================================
-  buildBasementInteriors(group, yFloor, yLower) {
+  buildBasementInteriors(group, yFloor, yLower, dropM = 0.40) {
     const furn = new THREE.Group();
     furn.name = 'InteriorDesign_Basement';
+    const bsm = computeBasementRenovationLayout(dropM);
+    const off = bsm.office;
+    const gym = bsm.gym;
+    const wc = bsm.wc;
 
     // ------------------------------------------------------------------------
-    // A. CIEMNE BIURO POD WERANDĄ (SZAROŚCI, CIEMNE DREWNO, DUŻO LEDÓW, BIURKO REGULOWANE, SONY A7 NA STATYWIE)
+    // A. CIEMNE BIURO POD WERANDĄ (1:1 WG CAD: SZAFY 120+120×60, PRZEJŚCIE 99,
+    //    BIURKO 160×80 PRZY ŚCIANIE ZACH. MIĘDZY OKNAMI hp 139, 2 FOTELE + STOLIK PRZY OKNIE 120×150!)
     // ------------------------------------------------------------------------
-    // Ściana zachodnia gabinetu ma wykończenie darkOfficeWall z wyciętymi oknami w FoundationBuilder – tu dodajemy listwy LED przy suficie!
-    this._addBox(furn, 2.30, 0.03, 0.03, -6.70, yLower + 2.48, -5.52, this.mats.ledCoolAccent, false); // LED sufitowy N
-    this._addBox(furn, 0.03, 0.03, 4.80, -7.86, yLower + 2.48, -3.05, this.mats.ledCoolAccent, false); // LED sufitowy W
-    this._addBox(furn, 2.30, 0.03, 0.03, -6.70, yLower + 2.48, -0.56, this.mats.ledWarmGlow, false); // LED ciepły S
+    // Listwy LED przy suficie ciemnego biura
+    this._addBox(furn, 2.30, 0.03, 0.03, -6.70, yLower + 2.48, -5.52, this.mats.ledCoolAccent, false);
+    this._addBox(furn, 0.03, 0.03, 4.80, -7.86, yLower + 2.48, -3.05, this.mats.ledCoolAccent, false);
+    this._addBox(furn, 2.30, 0.03, 0.03, -6.70, yLower + 2.48, -0.56, this.mats.ledWarmGlow, false);
 
-    // Biurko z elektryczną regulacją wysokości (ciemny orzech + antracytowe kolumny + LED pod blatem!)
-    this._addBox(furn, 1.65, 0.045, 0.78, -6.82, yLower + 0.78, -4.88, this.mats.darkWalnut, true, true);
-    this._addBox(furn, 1.55, 0.02, 0.02, -6.82, yLower + 0.74, -5.25, this.mats.ledCoolAccent, false);
-    for (const dx of [-0.68, 0.68]) {
-      this._addBox(furn, 0.07, 0.74, 0.07, -6.82 + dx, yLower + 0.38, -4.88, this.mats.hsFrameDark, true);
-      this._addBox(furn, 0.08, 0.03, 0.68, -6.82 + dx, yLower + 0.02, -4.88, this.mats.hsFrameDark, true);
+    // 1. Podwójna zabudowa szaf południowych 120 + 120 = 240 cm × głęb. 60 cm (ciemny mat + pas LED)
+    for (const cl of [off.closetEast, off.closetWest]) {
+      this._addBox(furn, cl.sx - 0.015, 2.42, cl.sz, cl.cx, yLower + 1.21, cl.cz, this.mats.darkOfficeWall, true, true);
+      // Pionowy podział skrzydeł i smukłe uchwyty mosiężne
+      this._addBox(furn, 0.014, 2.36, 0.012, cl.cx, yLower + 1.21, cl.zMin - 0.008, this.mats.hsFrameDark, false);
+      for (const dx of [-0.04, 0.04]) {
+        this._addBox(furn, 0.016, 0.52, 0.022, cl.cx + dx, yLower + 1.18, cl.zMin - 0.018, this.mats.brushedBrass, false);
+      }
     }
-    // Dual monitor na biurku
-    this._addBox(furn, 0.84, 0.42, 0.03, -6.82, yLower + 1.12, -5.12, this.mats.hsFrameDark, false);
+    this._addBox(furn, 2.32, 0.02, 0.02, -6.70, yLower + 2.45, off.closetEast.zMin - 0.02, this.mats.ledWarmGlow, false);
 
-    // Aparat foto na statywie na wprost twarzy (SONY A75 na statywie – z e-maila!)
-    const camX = -6.82;
-    const camZ = -5.38;
+    // 2. Biurko z elektryczną regulacją wysokości 160×80 cm przy ścianie ZACHODNIEJ (99 cm od szaf!)
+    const dk = off.desk;
+    this._addBox(furn, dk.sx, 0.045, dk.sz, dk.cx, yLower + 0.78, dk.cz, this.mats.darkWalnut, true, true);
+    this._addBox(furn, 0.02, 0.02, dk.sz - 0.12, dk.xMin + 0.03, yLower + 0.74, dk.cz, this.mats.ledCoolAccent, false);
+    for (const dz of [-dk.sz * 0.41, dk.sz * 0.41]) {
+      this._addBox(furn, 0.07, 0.74, 0.07, dk.cx, yLower + 0.38, dk.cz + dz, this.mats.hsFrameDark, true);
+      this._addBox(furn, 0.68, 0.03, 0.08, dk.cx, yLower + 0.02, dk.cz + dz, this.mats.hsFrameDark, true);
+    }
+    // Dual monitor na biurku (między dwoma oknami zachodnimi IST 80×60 hp 139!)
+    this._addBox(furn, 0.03, 0.42, 0.94, dk.xMin + 0.20, yLower + 1.12, dk.cz, this.mats.hsFrameDark, false);
+    this._addBox(furn, 0.18, 0.02, 0.30, dk.xMin + 0.20, yLower + 0.81, dk.cz, this.mats.hsFrameDark, false);
+
+    // Aparat SONY na statywie za monitorem skierowany na fotel biurowy (+X)
+    const camX = dk.xMin + 0.10;
+    const camZ = dk.cz - 0.22;
     const tripodPole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 1.32, 8), this.mats.hsFrameDark);
     tripodPole.position.set(camX, yLower + 0.66, camZ);
-    const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.08), this.mats.hsFrameDark);
-    camBody.position.set(camX, yLower + 1.36, camZ + 0.04);
-    const camLens = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.038, 0.11, 10), this.mats.chromeMetal);
-    camLens.rotation.x = Math.PI * 0.5;
-    camLens.position.set(camX, yLower + 1.36, camZ + 0.11);
+    const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, 0.14), this.mats.hsFrameDark);
+    camBody.position.set(camX + 0.04, yLower + 1.36, camZ);
+    const camLens = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.11, 10), this.mats.chromeMetal);
+    camLens.rotation.z = Math.PI * 0.5;
+    camLens.position.set(camX + 0.11, yLower + 1.36, camZ);
     furn.add(tripodPole, camBody, camLens);
 
-    // Fotel do odpoczynku + ciemne szafki na dokumenty na ścianie POŁUDNIOWEJ gabinetu (pełny, 100% wolny dostęp przez drzwi X = -5.31!)
-    this._addArmchair(furn, -7.12, yLower, -2.15, Math.PI * 0.32, this.mats.oliveAccent);
-    this._addBox(furn, 1.85, 2.15, 0.46, -6.72, yLower + 1.08, -0.78, this.mats.darkOfficeWall, true, true);
-    this._addBox(furn, 1.75, 0.02, 0.02, -6.72, yLower + 2.18, -1.00, this.mats.ledWarmGlow, false);
+    // Ergonomiczny fotel biurowy obrotowy przy wschodniej krawędzi biurka (twarzą na zachód -X, wg CAD!)
+    const chairX = dk.xMax + 0.22;
+    const chairZ = dk.cz;
+    const chBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.30, 0.06, 10), this.mats.hsFrameDark);
+    chBase.position.set(chairX, yLower + 0.05, chairZ);
+    const chStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.40, 8), this.mats.chromeMetal);
+    chStem.position.set(chairX, yLower + 0.26, chairZ);
+    furn.add(chBase, chStem);
+    this._addBox(furn, 0.48, 0.08, 0.48, chairX, yLower + 0.48, chairZ, this.mats.hsFrameDark, true, true);
+    this._addBox(furn, 0.07, 0.62, 0.46, chairX + 0.22, yLower + 0.80, chairZ, this.mats.hsFrameDark, true);
+
+    // 3. Strefa wypoczynkowa przy dużym oknie północnym 120×150 hp 60: 2 fotele pod kątem + okrągły stolik!
+    const tbl = off.loungeTable;
+    const tblTop = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.035, 20), this.mats.darkWalnut);
+    tblTop.position.set(tbl.cx, yLower + 0.46, tbl.cz);
+    tblTop.castShadow = true;
+    const tblLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.20, 0.44, 14), this.mats.hsFrameDark);
+    tblLeg.position.set(tbl.cx, yLower + 0.23, tbl.cz);
+    furn.add(tblTop, tblLeg);
+    this._addContactShadow(furn, tbl.cx, yLower, tbl.cz, 0.72, 0.72);
+    // Dwa fotele oliwkowe zwrócone ku stolikowi i wnętrzu gabinetu (jak na CAD!)
+    this._addArmchair(furn, off.loungeChairEast.cx, yLower, off.loungeChairEast.cz, -2.35, this.mats.oliveAccent);
+    this._addArmchair(furn, off.loungeChairWest.cx, yLower, off.loungeChairWest.cz, 2.35, this.mats.oliveAccent);
 
     // ------------------------------------------------------------------------
-    // B. SIŁOWNIA + DUŻO PRZECHOWYWANIA (POD SALONEM: yLower)
+    // B. SIŁOWNIA (1:1 WG CAD: WĄSKIE SZAFKI 40, SZAFY 60×(89+89), REGAŁ NA HANTLE 60×104,
+    //    BIEŻNIA NW, ŁAWKA ZE SZTANGĄ E–W PRZY ŚCIANIE ZACHODNIEJ!)
     // ------------------------------------------------------------------------
-    // Bieżnia + ławka treningowa + pojemne szafy na sprzęt sportowy i walizki (na ścianie POŁUDNIOWEJ – zero kolizji z drzwiami gabinetu!)
-    this._addBox(furn, 1.78, 0.14, 0.78, -3.95, yLower + 0.08, -4.92, this.mats.hsFrameDark, true, true);
-    this._addBox(furn, 0.28, 1.25, 0.76, -4.72, yLower + 0.64, -4.92, this.mats.hsFrameDark, true);
-    this._addBox(furn, 0.34, 0.08, 1.28, -2.55, yLower + 0.46, -3.35, this.mats.hsFrameDark, true, true);
-    this._addBox(furn, 0.28, 0.40, 0.92, -2.55, yLower + 0.22, -3.35, this.mats.railingSteel, true);
-    // Zabudowa szaf na walizki i sprzęt sportowy wzdłuż ściany POŁUDNIOWEJ siłowni na zachód od WC (X: -5.06..-2.96)
-    this._addBox(furn, 2.08, 2.28, 0.50, -4.02, yLower + 1.15, -0.79, this.mats.cashmereCabinet, true, true);
+    // 1. Szafy południowe (głęb. 60 cm): narożnik SE + 2 moduły 89 + 89 cm aż do ścianki WC SW!
+    this._addBox(furn, gym.southWardrobeCorner.sx, 2.42, gym.southWardrobeCorner.sz, gym.southWardrobeCorner.cx, yLower + 1.21, gym.southWardrobeCorner.cz, this.mats.cashmereCabinet, true, true);
+    for (const sw of [gym.southWardrobe1, gym.southWardrobe2]) {
+      this._addBox(furn, sw.sx - 0.012, 2.42, sw.sz, sw.cx, yLower + 1.21, sw.cz, this.mats.cashmereCabinet, true, true);
+      this._addBox(furn, 0.014, 2.36, 0.012, sw.cx, yLower + 1.21, sw.zMin - 0.008, this.mats.darkWalnut, false);
+      for (const dx of [-0.035, 0.035]) {
+        this._addBox(furn, 0.016, 0.48, 0.02, sw.cx + dx, yLower + 1.18, sw.zMin - 0.018, this.mats.brushedBrass, false);
+      }
+    }
+
+    // 2. Wąskie szafki przy ścianie wschodniej (40 cm głęb. × 238 cm = 2 × 119 cm)
+    const nc = gym.narrowCabinets;
+    this._addBox(furn, nc.sx, 2.42, nc.sz, nc.cx, yLower + 1.21, nc.cz, this.mats.cashmereCabinet, true, true);
+    // Podział na 2 moduły po 119 cm
+    this._addBox(furn, 0.014, 2.36, 0.016, nc.xMin - 0.008, yLower + 1.21, nc.cz, this.mats.darkWalnut, false);
+    for (const dz of [-0.05, 0.05]) {
+      this._addBox(furn, 0.02, 0.44, 0.016, nc.xMin - 0.018, yLower + 1.18, nc.cz + dz, this.mats.brushedBrass, false);
+    }
+
+    // 3. Regał na hantle (60 × 104 cm, zlicowany wschodnią krawędzią z wąskimi szafkami; za nim kieszeń drzwi PR 90/210!)
+    const dr = gym.dumbbellRack;
+    // Stalowa konstrukcja regału + 3 poziomy półek z hantlami
+    this._addBox(furn, dr.sx, 0.06, dr.sz, dr.cx, yLower + 0.05, dr.cz, this.mats.hsFrameDark, true, true);
+    for (const dz of [-dr.sz * 0.46, dr.sz * 0.46]) {
+      this._addBox(furn, dr.sx - 0.04, 1.05, 0.045, dr.cx, yLower + 0.55, dr.cz + dz, this.mats.hsFrameDark, true);
+    }
+    for (const sy of [0.28, 0.60, 0.92]) {
+      this._addBox(furn, dr.sx - 0.06, 0.035, dr.sz - 0.06, dr.cx, yLower + sy, dr.cz, this.mats.railingSteel, true);
+      // Rząd hantli na każdej półce
+      for (let i = 0; i < 4; i++) {
+        const hz = dr.zMin + 0.16 + i * 0.24;
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.24, 8), this.mats.chromeMetal);
+        bar.rotation.z = Math.PI * 0.5;
+        bar.position.set(dr.cx, yLower + sy + 0.055, hz);
+        const w1 = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.045, 10), this.mats.hsFrameDark);
+        w1.rotation.z = Math.PI * 0.5;
+        w1.position.set(dr.cx - 0.11, yLower + sy + 0.055, hz);
+        const w2 = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.045, 10), this.mats.hsFrameDark);
+        w2.rotation.z = Math.PI * 0.5;
+        w2.position.set(dr.cx + 0.11, yLower + sy + 0.055, hz);
+        furn.add(bar, w1, w2);
+      }
+    }
+
+    // 4. Bieżnia w narożniku NW (przy ścianie północnej i oknie IST 80×60 hp 124, konsolą na zachód -X)
+    const tm = gym.treadmill;
+    this._addBox(furn, tm.sx, 0.14, tm.sz, tm.cx, yLower + 0.07, tm.cz, this.mats.hsFrameDark, true, true);
+    this._addBox(furn, 0.26, 1.24, tm.sz - 0.04, tm.xMin + 0.14, yLower + 0.64, tm.cz, this.mats.hsFrameDark, true);
+    this._addBox(furn, 0.20, 0.16, 0.54, tm.xMin + 0.18, yLower + 1.24, tm.cz, this.mats.railingSteel, false);
+
+    // 5. Ławka treningowa ze stojakami i sztangą (oś E–W przy ścianie zachodniej, dokładnie jak na CAD!)
+    const bp = gym.benchPress;
+    // Siedzisko/oparcie ławki w osi E–W
+    this._addBox(furn, 1.26, 0.08, 0.34, bp.cx + 0.08, yLower + 0.46, bp.cz, this.mats.hsFrameDark, true, true);
+    this._addBox(furn, 0.96, 0.42, 0.26, bp.cx + 0.08, yLower + 0.21, bp.cz, this.mats.railingSteel, true);
+    // Dwa stojaki pod gryf (równoległe do ściany zachodniej)
+    const rackX = bp.xMin + 0.24;
+    for (const dz of [-0.52, 0.52]) {
+      this._addBox(furn, 0.36, 0.05, 0.10, rackX, yLower + 0.025, bp.cz + dz, this.mats.railingSteel, true);
+      this._addBox(furn, 0.06, 1.28, 0.06, rackX, yLower + 0.64, bp.cz + dz, this.mats.railingSteel, true);
+    }
+    // Gryf olimpijski (1.80 m w osi Z) + talerze obciążeniowe po obu stronach
+    const barbell = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.82, 10), this.mats.chromeMetal);
+    barbell.rotation.x = Math.PI * 0.5;
+    barbell.position.set(rackX, yLower + 1.02, bp.cz);
+    furn.add(barbell);
+    for (const side of [-1, 1]) {
+      for (const [offZ, rad] of [[0.72, 0.21], [0.79, 0.17]]) {
+        const plate = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 0.036, 16), this.mats.hsFrameDark);
+        plate.rotation.x = Math.PI * 0.5;
+        plate.position.set(rackX, yLower + 1.02, bp.cz + side * offZ);
+        plate.castShadow = true;
+        furn.add(plate);
+      }
+    }
 
     // ------------------------------------------------------------------------
-    // C. MAŁE WC PIWNICZNE (ZMIANA 1.1)
+    // C. WC PIWNICZNE (ZMIANA 1.1 — NAROŻNIK SW SIŁOWNI, 165 × 119 cm W ŚWIETLE WG CAD!)
     // ------------------------------------------------------------------------
-    this._addBox(furn, 0.38, 0.42, 0.56, -2.35, yLower + 0.21, -0.85, this.mats.vaillantWhite, true, true);
-    this._addBox(furn, 0.42, 0.95, 0.18, -2.35, yLower + 0.48, -0.60, this.mats.gkDrywall, true);
-    this._addBox(furn, 0.48, 0.14, 0.36, -1.55, yLower + 0.84, -0.75, this.mats.vaillantWhite, true);
+    // 1. Zabudowa stelaża podtynkowego (18 cm głęb.) na ścianie ZACHODNIEJ WC
+    this._addBox(furn, wc.frame.sx, 1.18, wc.frame.sz, wc.frame.cx, yLower + 0.59, wc.frame.cz, this.mats.gkDrywall, true, true);
+    this._addBox(furn, wc.frame.sx + 0.02, 0.03, wc.frame.sz, wc.frame.cx, yLower + 1.195, wc.frame.cz, this.mats.stoneCounter, false);
+    // Miska ustępowa zwrócona na WSCHÓD (+X) w strefie 97 cm
+    this._addBox(furn, 0.54, 0.36, 0.38, wc.frame.xMax + 0.27, yLower + 0.26, wc.interior.cz, this.mats.vaillantWhite, true, true);
+    // 2. Umywalka na szafce 50 × 40 cm w narożniku SE WC (przy ścianie południowej) + lustro
+    this._addBox(furn, wc.sink.sx - 0.02, 0.72, wc.sink.sz - 0.02, wc.sink.cx, yLower + 0.40, wc.sink.cz, this.mats.darkWalnut, true, true);
+    this._addBox(furn, wc.sink.sx, 0.10, wc.sink.sz, wc.sink.cx, yLower + 0.81, wc.sink.cz, this.mats.vaillantWhite, true);
+    this._addBox(furn, 0.44, 0.76, 0.02, wc.sink.cx, yLower + 1.44, wc.sink.zMax - 0.02, this.mats.mirrorGlass, false);
     const sewerPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.55, 10), this.mats.hsFrameDark);
-    sewerPipe.position.set(-1.32, yLower + 1.28, -0.62);
+    sewerPipe.position.set(wc.frame.cx, yLower + 1.28, wc.interior.zMax - 0.10);
     furn.add(sewerPipe);
 
     // ------------------------------------------------------------------------

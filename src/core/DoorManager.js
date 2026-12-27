@@ -123,15 +123,28 @@ export class DoorManager {
           this.doors.push(entry);
         }
 
+        const isSliding = def.slideAxis === 'x' || def.slideAxis === 'z';
         const closedAngle = def.closedAngle ?? 0;
         const openAngle = def.openAngle ?? 1.45;
+        const closedPos = isSliding ? obj.position[def.slideAxis] : 0;
+        const openPos = isSliding ? closedPos + (def.slideDistance ?? 0.90) : 0;
         const startAngle = entry.isOpen ? openAngle : closedAngle;
+        const startPos = entry.isOpen ? openPos : closedPos;
 
-        obj.rotation.y = startAngle;
+        if (isSliding) {
+          obj.position[def.slideAxis] = startPos;
+        } else {
+          obj.rotation.y = startAngle;
+        }
         obj.updateMatrixWorld(true);
 
         entry.leaves.push({
           pivot: obj,
+          isSliding,
+          slideAxis: def.slideAxis || null,
+          closedPos,
+          openPos,
+          currentPos: startPos,
           closedAngle,
           openAngle,
           currentAngle: startAngle,
@@ -141,19 +154,31 @@ export class DoorManager {
       });
     }
 
-    // Wyznacz zamknięte bryły odniesienia (closedBox) raz przy zbieraniu — stałe względem zawiasu
+    // Wyznacz zamknięte bryły odniesienia (closedBox) raz przy zbieraniu — stałe względem zawiasu / prowadnicy
     for (const door of this.doors) {
       door.closedBox.makeEmpty();
       for (const leaf of door.leaves) {
-        const prevRot = leaf.pivot.rotation.y;
-        leaf.pivot.rotation.y = leaf.closedAngle;
-        leaf.pivot.updateMatrixWorld(true);
-        for (const mesh of leaf.meshes) {
-          _boxTemp.setFromObject(mesh);
-          door.closedBox.union(_boxTemp);
+        if (leaf.isSliding) {
+          const prevPos = leaf.pivot.position[leaf.slideAxis];
+          leaf.pivot.position[leaf.slideAxis] = leaf.closedPos;
+          leaf.pivot.updateMatrixWorld(true);
+          for (const mesh of leaf.meshes) {
+            _boxTemp.setFromObject(mesh);
+            door.closedBox.union(_boxTemp);
+          }
+          leaf.pivot.position[leaf.slideAxis] = prevPos;
+          leaf.pivot.updateMatrixWorld(true);
+        } else {
+          const prevRot = leaf.pivot.rotation.y;
+          leaf.pivot.rotation.y = leaf.closedAngle;
+          leaf.pivot.updateMatrixWorld(true);
+          for (const mesh of leaf.meshes) {
+            _boxTemp.setFromObject(mesh);
+            door.closedBox.union(_boxTemp);
+          }
+          leaf.pivot.rotation.y = prevRot;
+          leaf.pivot.updateMatrixWorld(true);
         }
-        leaf.pivot.rotation.y = prevRot;
-        leaf.pivot.updateMatrixWorld(true);
       }
       door.closedBox.getCenter(door.worldCenter);
       const size = door.closedBox.getSize(_vSize);
@@ -248,6 +273,22 @@ export class DoorManager {
       const door = this.doors[i];
       for (let j = 0; j < door.leaves.length; j++) {
         const leaf = door.leaves[j];
+        if (leaf.isSliding) {
+          const targetPos = door.isOpen ? leaf.openPos : leaf.closedPos;
+          const diffPos = targetPos - leaf.currentPos;
+          if (Math.abs(diffPos) > 0.0015) {
+            leaf.currentPos += diffPos * alpha;
+            leaf.pivot.position[leaf.slideAxis] = leaf.currentPos;
+            leaf.pivot.updateMatrixWorld(true);
+            this.activeAnimatingCount++;
+          } else if (leaf.currentPos !== targetPos) {
+            leaf.currentPos = targetPos;
+            leaf.pivot.position[leaf.slideAxis] = targetPos;
+            leaf.pivot.updateMatrixWorld(true);
+            this.activeAnimatingCount++;
+          }
+          continue;
+        }
         const target = door.isOpen ? leaf.openAngle : leaf.closedAngle;
         const diff = target - leaf.currentAngle;
         if (Math.abs(diff) > 0.0015) {

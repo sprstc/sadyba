@@ -7,20 +7,20 @@
 
 import * as THREE from 'three';
 import { Octree } from 'three/addons/math/Octree.js';
-import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js?v=20261227g';
-import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227g';
-import { MaterialsManager } from '../models/Materials.js?v=20261227g';
-import { FoundationBuilder } from '../models/FoundationBuilder.js?v=20261227g';
-import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js?v=20261227g';
-import { BuildingBuilder } from '../models/BuildingBuilder.js?v=20261227g';
-import { RoofTrussBuilder } from '../models/RoofTrussBuilder.js?v=20261227g';
-import { SurroundingsBuilder } from '../models/SurroundingsBuilder.js?v=20261227g';
-import { HumanAvatar } from './HumanAvatar.js?v=20261227g';
-import { DoorManager } from './DoorManager.js?v=20261227g';
-import { SectionManager } from './SectionManager.js?v=20261227g';
-import { CameraManager } from './CameraManager.js?v=20261227g';
-import { SunAndAtmosphere } from './SunAndAtmosphere.js?v=20261227g';
-import { batchStaticLayer } from './GeometryBatcher.js?v=20261227g';
+import { ELEVATIONS, ROOMS_SPEC } from '../data/houseSpec.js?v=20261227h';
+import { RENOVATION_CHANGES, RENOVATION_DEFAULTS, ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227h';
+import { MaterialsManager } from '../models/Materials.js?v=20261227h';
+import { FoundationBuilder } from '../models/FoundationBuilder.js?v=20261227h';
+import { FloorKleinBuilder } from '../models/FloorKleinBuilder.js?v=20261227h';
+import { BuildingBuilder } from '../models/BuildingBuilder.js?v=20261227h';
+import { RoofTrussBuilder } from '../models/RoofTrussBuilder.js?v=20261227h';
+import { SurroundingsBuilder } from '../models/SurroundingsBuilder.js?v=20261227h';
+import { HumanAvatar } from './HumanAvatar.js?v=20261227h';
+import { DoorManager } from './DoorManager.js?v=20261227h';
+import { SectionManager } from './SectionManager.js?v=20261227h';
+import { CameraManager } from './CameraManager.js?v=20261227h';
+import { SunAndAtmosphere } from './SunAndAtmosphere.js?v=20261227h';
+import { batchStaticLayer } from './GeometryBatcher.js?v=20261227h';
 
 export class Viewer {
   constructor(container, labelsContainer, callbacks = {}) {
@@ -271,6 +271,7 @@ export class Viewer {
     } = this.surroundingsBuilder.build({
       isRenovation: this.eraMode === 'renovation',
       showDiff: this.showRenovationDiff,
+      basementDropM: this.basementDropM,
     });
 
     this.surroundingsGroup = surroundingsGroup;
@@ -499,7 +500,10 @@ export class Viewer {
       this.dimensionsGroup = new THREE.Group();
       this.dimensionsGroup.name = 'Layer_Dimensions';
       this.surroundingsBuilder.labelAnchors = [];
-      this.surroundingsBuilder.buildArchitecturalDimensions(this.dimensionsGroup, { isRenovation });
+      this.surroundingsBuilder.buildArchitecturalDimensions(this.dimensionsGroup, {
+        isRenovation,
+        basementDropM: this.basementDropM,
+      });
       this.labelAnchors = this.surroundingsBuilder.labelAnchors;
       this.scene.add(this.dimensionsGroup);
     }

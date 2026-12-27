@@ -7,8 +7,9 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS } from '../data/houseSpec.js';
-import { InteriorDesignBuilder } from './InteriorDesignBuilder.js';
+import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS } from '../data/houseSpec.js?v=20261227h';
+import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227h';
+import { computeBasementRenovationLayout } from '../data/interiorBasementPlanSpec.js?v=20261227h';
 
 export class FoundationBuilder {
   constructor(materialsManager) {
@@ -26,6 +27,7 @@ export class FoundationBuilder {
     const isReno = Boolean(options.isRenovation);
     const showDiff = Boolean(options.showDiff && isReno);
     const dropM = isReno ? (options.basementDropM ?? 0.40) : 0;
+    const bsmCad = isReno ? computeBasementRenovationLayout(dropM) : null;
 
     const basementGroup = new THREE.Group();
     basementGroup.name = 'Layer_Basement';
@@ -126,17 +128,23 @@ export class FoundationBuilder {
       walkables.push(eastFloor);
 
       // ZMIANA 1: Część pod salonem (X od -5.50 do -1.05 m) obniżona do yLower (-1.32 m)
-      const gymDepth = Math.abs(-1.05 - xMainRear);
-      const gymFloor = new THREE.Mesh(
-        new THREE.BoxGeometry(gymDepth, 0.14, BUILDING_DIMS.SEGMENT_WIDTH),
-        matNew(this.mats.gymMatDark)
-      );
-      gymFloor.position.set((-1.05 + xMainRear) * 0.5, yLower - 0.07, -BUILDING_DIMS.SEGMENT_WIDTH * 0.5);
-      gymFloor.receiveShadow = true;
-      gymFloor.userData.isFloorSlab = true;
-      gymFloor.name = 'ZMIANA 1: Obniżona posadzka pod salonem';
-      basementGroup.add(gymFloor);
-      walkables.push(gymFloor);
+      // Podział posadzki na rozłączne prostokąty (zero Z-fightingu między matą siłowni a płytkami WC SW!)
+      const bWc = bsmCad.wc;
+      const bGym = bsmCad.gym;
+      const addSubFloor = (x1, x2, z1, z2, mat, name) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1, 0.14, z2 - z1), mat);
+        mesh.position.set((x1 + x2) * 0.5, yLower - 0.07, (z1 + z2) * 0.5);
+        mesh.receiveShadow = true;
+        mesh.userData.isFloorSlab = true;
+        mesh.name = name;
+        basementGroup.add(mesh);
+        walkables.push(mesh);
+      };
+      // Mata siłowni (część wschodnia obok WC + cała strefa północna przed WC)
+      addSubFloor(bWc.eastOuterX, -1.05, bWc.northOuterZ, zSouth, matNew(this.mats.gymMatDark), 'ZMIANA 1: Posadzka siłowni (strefa wsch.)');
+      addSubFloor(xMainRear, -1.05, zNorth, bWc.northOuterZ, matNew(this.mats.gymMatDark), 'ZMIANA 1: Posadzka siłowni (strefa płn.)');
+      // Posadzka WC piwnicznego w narożniku SW (gorseciki, dokładnie w obrysie WC 165×119 cm!)
+      addSubFloor(xMainRear, bWc.eastOuterX, bWc.northOuterZ, zSouth, matNew(this.mats.gorsecikiTile), 'ZMIANA 1.1: Posadzka WC piwnicznego (SW)');
 
       // ZMIANA 1: Część pod werandą (gabinet, X od -8.20 do -5.50 m) również obniżona do yLower
       const officeDepth = Math.abs(xMainRear - xVeranda);
@@ -151,21 +159,31 @@ export class FoundationBuilder {
       basementGroup.add(officeFloor);
       walkables.push(officeFloor);
 
-      // 2 stopnie zejściowe przy progu drzwi między garażem (-0.92 m) a obniżoną strefą fitness (-1.32 m)
-      const stepCount = 2;
-      const stepH = dropM / stepCount;
-      for (let s = 0; s < stepCount; s++) {
-        const h = dropM - s * stepH;
-        const stepMesh = new THREE.Mesh(
-          new THREE.BoxGeometry(0.28, h, 1.15),
-          matNew(this.mats.terrazzo, true)
-        );
-        stepMesh.position.set(-1.32 - s * 0.28, yLower + h * 0.5, -4.35);
-        stepMesh.castShadow = true;
-        stepMesh.receiveShadow = true;
-        basementGroup.add(stepMesh);
-        walkables.push(stepMesh);
-      }
+      // Zejście z garażu (-0.92 m) przez drzwi przesuwne PR 90/210 na obniżoną siłownię (-1.32 m) wg CAD:
+      // 1) Górny podest na poziomie garażu (X: -1.89..-1.19, Z: -5.57..-4.53)
+      // 2) Stopień pośredni -20 cm (X: -2.19..-1.89, zlicowany z zachodnią krawędzią regału na hantle!)
+      const land = bGym.entryLanding;
+      const landMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(land.sx, dropM, land.sz),
+        matNew(this.mats.terrazzo, true)
+      );
+      landMesh.position.set(land.cx, yLower + dropM * 0.5, land.cz);
+      landMesh.castShadow = true;
+      landMesh.receiveShadow = true;
+      basementGroup.add(landMesh);
+      walkables.push(landMesh);
+
+      const midSt = bGym.entryMidStep;
+      const midH = dropM * 0.5;
+      const midMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(midSt.sx, midH, midSt.sz),
+        matNew(this.mats.terrazzo, true)
+      );
+      midMesh.position.set(midSt.cx, yLower + midH * 0.5, midSt.cz);
+      midMesh.castShadow = true;
+      midMesh.receiveShadow = true;
+      basementGroup.add(midMesh);
+      walkables.push(midMesh);
 
       // W trybie Diff: półprzezroczysta płaszczyzna czerwona na oryginalnym poziomie -0.92 m
       addDemolishGhost(
@@ -250,23 +268,34 @@ export class FoundationBuilder {
     basementGroup.add(lintelMesh);
 
     // 4. Zewnętrzna ściana PÓŁNOCNA (od wejścia, Z = -6.08 m, grub. 51 cm)
-    // W wariancie Przebudowa: ZMIANA 2 – duże okno piwniczne 120×150 cm (hp 60 cm nad obniżoną posadzką)
-    // z zagłębieniem zewnętrznym 60–70 cm (studzienka doświetlająca w SurroundingsBuilder)
-    const northOpenings = [
-      { cMin: -3.70, cMax: -2.80, yMin: yFloor + 1.32, yMax: yFloor + 1.92, type: 'basementWin' },
-      { cMin: 0.10, cMax: 0.95, yMin: yFloor + 1.32, yMax: yFloor + 1.92, type: 'basementWin' },
-    ];
-    if (isReno) {
-      northOpenings.unshift({
-        cMin: -7.45,
-        cMax: -6.25,
-        yMin: yLower + 0.60, // hp 60 cm nad obniżoną posadzką (-0.72 m)
-        yMax: Math.min(yCeil - 0.08, yLower + 2.10), // wys. ~150 cm
-        type: 'basementWinLarge',
-        isNew: true,
-        showDiff,
-      });
-    }
+    // W wariancie Przebudowa (1:1 wg CAD):
+    // - okno gabinetu ZMIANA 2: 120×150 cm, hp 60 cm nad yLower,
+    // - okno siłowni IST: 80×60 cm, hp 124 cm nad yLower,
+    // - strefa garażu (X > -1.05 m) bez zmian (poza zakresem opracowania).
+    const northOpenings = isReno
+      ? [
+          {
+            cMin: bsmCad.office.northWindow.cMin,
+            cMax: bsmCad.office.northWindow.cMax,
+            yMin: bsmCad.office.northWindow.yMin,
+            yMax: bsmCad.office.northWindow.yMax,
+            type: 'basementWinLarge',
+            isNew: true,
+            showDiff,
+          },
+          {
+            cMin: bsmCad.gym.northWindow.cMin,
+            cMax: bsmCad.gym.northWindow.cMax,
+            yMin: bsmCad.gym.northWindow.yMin,
+            yMax: bsmCad.gym.northWindow.yMax,
+            type: 'basementWin',
+          },
+          { cMin: 0.10, cMax: 0.95, yMin: yFloor + 1.32, yMax: yFloor + 1.92, type: 'basementWin' },
+        ]
+      : [
+          { cMin: -3.70, cMax: -2.80, yMin: yFloor + 1.32, yMax: yFloor + 1.92, type: 'basementWin' },
+          { cMin: 0.10, cMax: 0.95, yMin: yFloor + 1.32, yMax: yFloor + 1.92, type: 'basementWin' },
+        ];
     this._buildWallWithOpenings(basementGroup, {
       axis: 'X',
       fixedCoord: zNorth + tExt * 0.5,
@@ -294,6 +323,15 @@ export class FoundationBuilder {
 
     // 6. Zewnętrzna ściana ZACHODNIA (od ogrodu) i POMIESZCZENIE POD WERANDĄ
     if (options.includeVeranda1966) {
+      const westWins = isReno
+        ? [
+            { ...bsmCad.office.westWindowNorth, type: 'basementWin' },
+            { ...bsmCad.office.westWindowSouth, type: 'basementWin' },
+          ]
+        : [
+            { cMin: -4.26, cMax: -3.36, yMin: yFloor + 1.25, yMax: yFloor + 1.85, type: 'basementWin' },
+            { cMin: -2.20, cMax: -1.30, yMin: yFloor + 1.25, yMax: yFloor + 1.85, type: 'basementWin' },
+          ];
       this._buildWallWithOpenings(basementGroup, {
         axis: 'Z',
         fixedCoord: xVeranda + 0.14,
@@ -303,10 +341,7 @@ export class FoundationBuilder {
         yBottom: isReno ? yLower : yFloor,
         yTop: yCeil,
         material: this.mats.plinthPlaster,
-        openings: [
-          { cMin: -4.26, cMax: -3.36, yMin: yFloor + 1.25, yMax: yFloor + 1.85, type: 'basementWin' },
-          { cMin: -2.20, cMax: -1.30, yMin: yFloor + 1.25, yMax: yFloor + 1.85, type: 'basementWin' },
-        ],
+        openings: westWins,
       });
 
       this._buildWallWithOpenings(basementGroup, {
@@ -318,10 +353,7 @@ export class FoundationBuilder {
         yBottom: isReno ? yLower : yFloor,
         yTop: yCeil,
         material: isReno ? this.mats.darkOfficeWall : this.mats.interiorWall,
-        openings: [
-          { cMin: -4.26, cMax: -3.36, yMin: yFloor + 1.25, yMax: yFloor + 1.85, type: 'openArch' },
-          { cMin: -2.20, cMax: -1.30, yMin: yFloor + 1.25, yMax: yFloor + 1.85, type: 'openArch' },
-        ],
+        openings: westWins.map((w) => ({ ...w, type: 'openArch' })),
       });
 
       // Ściana między częścią pod salonem a gabinetem pod werandą (X = -5.50 m)
@@ -336,16 +368,18 @@ export class FoundationBuilder {
         material: this.mats.interiorWall,
         openings: isReno
           ? [
-              // ZMIANA 6: nowe drzwi 80×206 do gabinetu pod werandą (otwierane czysto do wnętrza gabinetu -X)
+              // ZMIANA 6 (1:1 wg CAD): drzwi 85×206 do gabinetu wyrównane z licem zewn. ścianki WC (-1.80 m),
+              // zawias od południa (hingeEnd: 'max'), otwierane czysto do wnętrza gabinetu (-X)!
               {
-                cMin: -2.55,
-                cMax: -1.75,
+                cMin: bsmCad.office.doorZMin,
+                cMax: bsmCad.office.doorZMax,
                 yMin: yLower,
                 yMax: yLower + 2.06,
                 type: 'singleDoor',
-                label: 'Drzwi gabinetu 80×206',
+                label: 'Drzwi gabinetu 85×206',
                 id: 'bsm-veranda-workroom',
-                openAngle: -1.42,
+                hingeEnd: 'max',
+                openAngle: 1.45,
                 initialOpen: true,
                 isNew: true,
                 showDiff,
@@ -380,7 +414,8 @@ export class FoundationBuilder {
 
     // 7. Wewnętrzne ściany podziemia
     if (isReno) {
-      // a) Ściana środkowa nośna (X = -1.05 m) z nowymi drzwiami 90×210 PR między garażem a strefą fitness (ZMIANA 6)
+      // a) Ściana środkowa nośna (X = -1.05 m) z nowymi drzwiami przesuwnymi PR 90×210 między garażem a siłownią (ZMIANA 6)
+      //    Skrzydło przesuwa się na południe (+Z) w kieszeń za regałem na hantle (60×104)!
       this._buildWallWithOpenings(basementGroup, {
         axis: 'Z',
         fixedCoord: -1.05,
@@ -391,7 +426,21 @@ export class FoundationBuilder {
         yTop: yCeil,
         material: this.mats.interiorWall,
         openings: [
-          { cMin: -4.80, cMax: -3.90, yMin: yFloor, yMax: yFloor + 2.10, type: 'singleDoor', label: 'Drzwi Garaż ↔ Fitness (90×210)', id: 'bsm-garages-between', openAngle: 1.45, initialOpen: true, isNew: true, showDiff },
+          {
+            cMin: bsmCad.gym.entryDoorZMin,
+            cMax: bsmCad.gym.entryDoorZMax,
+            yMin: yFloor,
+            yMax: Math.min(yCeil - 0.04, yFloor + 2.10),
+            type: 'slidingDoor',
+            label: 'Drzwi przesuwne Garaż ↔ Siłownia (PR 90×210)',
+            id: 'bsm-garages-between',
+            slideAxis: 'z',
+            slideDistance: 0.94,
+            railOffsetX: -0.19, // prowadnica po stronie siłowni (X = -1.24 m), chowa się za regałem na hantle!
+            initialOpen: true,
+            isNew: true,
+            showDiff,
+          },
         ],
       });
 
@@ -441,25 +490,39 @@ export class FoundationBuilder {
         ],
       });
 
-      // d) ZMIANA 1.1: Wydzielenie WC w piwnicy (narożnik SE strefy pod salonem: X: -2.85..-1.20, Z: -1.85..-0.51)
+      // d) ZMIANA 1.1 (1:1 wg CAD): Wydzielenie WC w narożniku SW siłowni (165 × 119 cm w świetle, ścianki GK 10 cm!)
+      const bWc = bsmCad.wc;
       this._buildWallWithOpenings(basementGroup, {
         axis: 'X',
-        fixedCoord: -1.85,
-        thickness: 0.12,
-        start: -2.85,
-        end: -1.19,
+        fixedCoord: bWc.northWallCenterZ,
+        thickness: 0.10,
+        start: bsmCad.anchors.xGymWestIn,
+        end: bWc.eastOuterX,
         yBottom: yLower,
         yTop: yCeil,
         material: matNew(this.mats.gkDrywall),
         openings: [
-          { cMin: -2.55, cMax: -1.75, yMin: yLower, yMax: yLower + 2.06, type: 'singleDoor', label: 'Drzwi WC piwnicznego (ZMIANA 1.1)', id: 'bsm-wc-door', openAngle: 1.45, initialOpen: false, isNew: true, showDiff },
+          {
+            cMin: bWc.doorXMin,
+            cMax: bWc.doorXMax,
+            yMin: yLower,
+            yMax: yLower + 2.06,
+            type: 'singleDoor',
+            label: 'Drzwi WC piwnicznego (80×206, SW)',
+            id: 'bsm-wc-door',
+            hingeEnd: 'max', // zawias od wschodu (-3.59 m), otwierane na zewnątrz (-Z) do siłowni!
+            openAngle: -1.45,
+            initialOpen: false,
+            isNew: true,
+            showDiff,
+          },
         ],
       });
       this._buildWallWithOpenings(basementGroup, {
         axis: 'Z',
-        fixedCoord: -2.85,
-        thickness: 0.12,
-        start: -1.85,
+        fixedCoord: bWc.eastWallCenterX,
+        thickness: 0.10,
+        start: bWc.northOuterZ,
         end: zSouth - tExt,
         yBottom: yLower,
         yTop: yCeil,
@@ -472,9 +535,9 @@ export class FoundationBuilder {
       basementGroup.add(stairsGroup);
       walkables.push(...stairsGroup.children);
 
-      // Kompleksowe wyposażenie przebudowanej piwnicy (ciemne biuro z LED-ami + aparat SONY na statywie,
-      // siłownia z szafami, WC Z1.1, zlew techniczny w garażu, rekuperacja + szafa Smart Home Rack!)
-      this.interiorDesign.buildBasementInteriors(interiorsGroup, yFloor, yLower);
+      // Kompleksowe wyposażenie przebudowanej piwnicy (1:1 wg CAD w strefie siłowni, WC SW i ciemnego biura;
+      // strefa wschodnia garażu / P.C. poza zakresem opracowania pozostawiona bez zmian!)
+      this.interiorDesign.buildBasementInteriors(interiorsGroup, yFloor, yLower, dropM);
     } else {
       // STAN ISTNIEJĄCY (1966 / 1955)
       this._buildWallWithOpenings(basementGroup, {
@@ -637,38 +700,21 @@ export class FoundationBuilder {
       const frameT = isLarge ? 0.065 : 0.05;
       const depth = isLarge ? 0.10 : 0.08;
 
-      if (isLarge) {
-        // ZMIANA 2: Duże okno piwniczne 120×150 cm w ramie z podziałem
-        const topB = new THREE.Mesh(new THREE.BoxGeometry(axis === 'X' ? width : depth, frameT, axis === 'Z' ? width : depth), frameMat);
-        topB.position.y = height * 0.5 - frameT * 0.5;
-        const botB = new THREE.Mesh(new THREE.BoxGeometry(axis === 'X' ? width : depth, frameT, axis === 'Z' ? width : depth), frameMat);
-        botB.position.y = -height * 0.5 + frameT * 0.5;
-        const leftB = new THREE.Mesh(new THREE.BoxGeometry(axis === 'X' ? frameT : depth, height, axis === 'Z' ? frameT : depth), frameMat);
-        leftB.position[axis === 'X' ? 'x' : 'z'] = -width * 0.5 + frameT * 0.5;
-        const rightB = new THREE.Mesh(new THREE.BoxGeometry(axis === 'X' ? frameT : depth, height, axis === 'Z' ? frameT : depth), frameMat);
-        rightB.position[axis === 'X' ? 'x' : 'z'] = width * 0.5 - frameT * 0.5;
-        const glass = new THREE.Mesh(
-          new THREE.BoxGeometry(axis === 'X' ? width - frameT * 2 : 0.02, height - frameT * 2, axis === 'Z' ? width - frameT * 2 : 0.02),
-          this.mats.glassClear
-        );
-        glass.userData.isGlassPane = true;
-        winGroup.add(topB, botB, leftB, rightB, glass);
-      } else {
-        const frameGeo = new THREE.BoxGeometry(
-          axis === 'X' ? width : 0.08,
-          height,
-          axis === 'Z' ? width : 0.08
-        );
-        const frame = new THREE.Mesh(frameGeo, frameMat);
-        const glassGeo = new THREE.BoxGeometry(
-          axis === 'X' ? width - 0.1 : 0.02,
-          height - 0.1,
-          axis === 'Z' ? width - 0.1 : 0.02
-        );
-        const glass = new THREE.Mesh(glassGeo, this.mats.glassClear);
-        glass.userData.isGlassPane = true;
-        winGroup.add(frame, glass);
-      }
+      // 4 listwy ramowe + przezierna tafla szkła (przepuszcza prawdziwe światło dzienne do piwnicy!)
+      const topB = new THREE.Mesh(new THREE.BoxGeometry(axis === 'X' ? width : depth, frameT, axis === 'Z' ? width : depth), frameMat);
+      topB.position.y = height * 0.5 - frameT * 0.5;
+      const botB = new THREE.Mesh(new THREE.BoxGeometry(axis === 'X' ? width : depth, frameT, axis === 'Z' ? width : depth), frameMat);
+      botB.position.y = -height * 0.5 + frameT * 0.5;
+      const leftB = new THREE.Mesh(new THREE.BoxGeometry(axis === 'X' ? frameT : depth, height, axis === 'Z' ? frameT : depth), frameMat);
+      leftB.position[axis === 'X' ? 'x' : 'z'] = -width * 0.5 + frameT * 0.5;
+      const rightB = new THREE.Mesh(new THREE.BoxGeometry(axis === 'X' ? frameT : depth, height, axis === 'Z' ? frameT : depth), frameMat);
+      rightB.position[axis === 'X' ? 'x' : 'z'] = width * 0.5 - frameT * 0.5;
+      const glass = new THREE.Mesh(
+        new THREE.BoxGeometry(axis === 'X' ? width - frameT * 2 : 0.02, height - frameT * 2, axis === 'Z' ? width - frameT * 2 : 0.02),
+        this.mats.glassClear
+      );
+      glass.userData.isGlassPane = true;
+      winGroup.add(topB, botB, leftB, rightB, glass);
       if (axis === 'X') {
         winGroup.position.set(cMid, yMid, fixedCoord);
       } else {
@@ -749,11 +795,14 @@ export class FoundationBuilder {
       parentGroup.add(topFrame, jamb1, jamb2);
 
       const leafW = width - 0.072;
+      const hingeAtMax = op.hingeEnd === 'max';
+      const dir = hingeAtMax ? -1 : 1;
+      const pivotCoord = hingeAtMax ? op.cMax - 0.036 : op.cMin + 0.036;
       const leafPivot = new THREE.Group();
       leafPivot.position.set(
-        axis === 'X' ? op.cMin + 0.036 : fixedCoord,
+        axis === 'X' ? pivotCoord : fixedCoord,
         yMid,
-        axis === 'Z' ? op.cMin + 0.036 : fixedCoord
+        axis === 'Z' ? pivotCoord : fixedCoord
       );
       const leafGeo = new THREE.BoxGeometry(
         axis === 'X' ? leafW : 0.042,
@@ -763,9 +812,9 @@ export class FoundationBuilder {
       const leafMat = op.doorMat || this.mats.cashmereCabinet || this.mats.doorWood;
       const leafMesh = new THREE.Mesh(leafGeo, leafMat);
       leafMesh.position.set(
-        axis === 'X' ? leafW * 0.5 : 0,
+        axis === 'X' ? dir * leafW * 0.5 : 0,
         0,
-        axis === 'Z' ? leafW * 0.5 : 0
+        axis === 'Z' ? dir * leafW * 0.5 : 0
       );
       leafMesh.castShadow = true;
       leafMesh.receiveShadow = true;
@@ -776,9 +825,9 @@ export class FoundationBuilder {
       );
       const handleMesh = new THREE.Mesh(handleGeo, this.mats.brushedBrass || this.mats.hsFrameDark);
       handleMesh.position.set(
-        axis === 'X' ? leafW - 0.09 : 0,
+        axis === 'X' ? dir * (leafW - 0.09) : 0,
         -0.05,
-        axis === 'Z' ? leafW - 0.09 : 0
+        axis === 'Z' ? dir * (leafW - 0.09) : 0
       );
       leafPivot.add(leafMesh, handleMesh);
       markDoorPivot(leafPivot, {
@@ -790,6 +839,52 @@ export class FoundationBuilder {
         materialType: 'wood',
       });
       parentGroup.add(leafPivot);
+    } else if (op.type === 'slidingDoor') {
+      // Drzwi przesuwne naścienne PR 90×210 (przesuwane w kieszeń za regałem na hantle!)
+      const frameThick = Math.max(thickness + 0.02, 0.16);
+      const jambMat = this.mats.darkWalnut || this.mats.doorWood;
+      const railMat = this.mats.hsFrameDark || this.mats.railingSteel;
+      const topFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(axis === 'X' ? width : frameThick, 0.045, axis === 'Z' ? width : frameThick),
+        jambMat
+      );
+      topFrame.position.set(axis === 'X' ? cMid : fixedCoord, op.yMax - 0.0225, axis === 'Z' ? cMid : fixedCoord);
+      const jambGeo = new THREE.BoxGeometry(axis === 'X' ? 0.036 : frameThick, height, axis === 'Z' ? 0.036 : frameThick);
+      const j1 = new THREE.Mesh(jambGeo, jambMat);
+      j1.position.set(axis === 'X' ? op.cMin + 0.018 : fixedCoord, yMid, axis === 'Z' ? op.cMin + 0.018 : fixedCoord);
+      const j2 = new THREE.Mesh(jambGeo, jambMat);
+      j2.position.set(axis === 'X' ? op.cMax - 0.018 : fixedCoord, yMid, axis === 'Z' ? op.cMax - 0.018 : fixedCoord);
+
+      // Prowadnica górna naścienna
+      const slideDist = op.slideDistance ?? 0.94;
+      const railOffsetX = op.railOffsetX ?? -0.19;
+      const railLen = width + Math.abs(slideDist) + 0.10;
+      const railMidC = cMid + slideDist * 0.5;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.055, railLen), railMat);
+      rail.position.set(fixedCoord + railOffsetX, op.yMax + 0.02, railMidC);
+      parentGroup.add(topFrame, j1, j2, rail);
+
+      // Skrzydło przesuwne (kliknięcie lub [E] płynnie wsuwa je w kieszeń za regałem na hantle!)
+      const slideGroup = new THREE.Group();
+      slideGroup.position.set(fixedCoord + railOffsetX, yMid, cMid);
+      const leafMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.044, height - 0.02, width + 0.04),
+        op.showDiff && op.isNew ? this.mats.diffNewAccent : (this.mats.cashmereCabinet || this.mats.doorWood)
+      );
+      leafMesh.castShadow = true;
+      leafMesh.receiveShadow = true;
+      const pullBar = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.28, 0.025), railMat);
+      pullBar.position.set(0, -0.05, -width * 0.38);
+      slideGroup.add(leafMesh, pullBar);
+      markDoorPivot(slideGroup, {
+        id: op.id || 'bsm-sliding-door',
+        label: op.label || 'Drzwi przesuwne PR 90×210',
+        slideAxis: op.slideAxis || 'z',
+        slideDistance: slideDist,
+        initialOpen: op.initialOpen ?? true,
+        materialType: 'wood',
+      });
+      parentGroup.add(slideGroup);
     } else if (op.type === 'doubleDoor' || op.type === 'usableRoomDoor') {
       // Ościeżnica i dwuskrzydłowe drzwi wewnętrzne (np. 160×200 cm między garażami lub 130×200 cm do pom. pod werandą)
       const frameThick = Math.max(thickness + 0.02, 0.18);

@@ -11,10 +11,10 @@
  */
 
 import * as THREE from 'three';
-import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC, ROOF_SPEC } from '../data/houseSpec.js?v=20261227g';
-import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227g';
-import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227g';
-import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227g';
+import { ELEVATIONS, WALL_THICKNESS, BUILDING_DIMS, ROOMS_SPEC, ROOF_SPEC } from '../data/houseSpec.js?v=20261227h';
+import { ROOMS_SPEC_RENOVATION } from '../data/renovationSpec.js?v=20261227h';
+import { computeGroundRenovationLayout } from '../data/interiorGroundPlanSpec.js?v=20261227h';
+import { InteriorDesignBuilder } from './InteriorDesignBuilder.js?v=20261227h';
 
 export class BuildingBuilder {
   constructor(materialsManager) {
